@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+*.log
+output/
+config/application.properties
+.DS_Store

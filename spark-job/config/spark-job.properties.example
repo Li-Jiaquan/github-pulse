@@ -1,0 +1,40 @@
+# ============================================
+# GitHub Spark 周/月/年排行榜离线统计作业配置示例
+# 适用环境：Spark 4.3.0 / Hadoop 3.5.0 / MySQL 8.4.13
+# ============================================
+
+# 统计周期：all（周+月+年）| week | month | year
+period=all
+
+# 锚点日期（留空则默认取当前时区当天日期，格式 YYYY-MM-DD）
+anchor-date=
+
+# 周统计模式：iso（自然周 周一~周日，如 2026-W50）| rolling7（近7天）
+week-mode=iso
+
+# 时区
+timezone=Asia/Shanghai
+
+# Flink 写入的 HDFS DWD 根目录
+input-dwd-path=hdfs://namenode:8020/data/github/dwd
+
+# Spark 统计结果写回 HDFS 的 ADS 根目录
+output-ads-path=hdfs://namenode:8020/data/github/ads
+# 输出格式：parquet | json
+output-format=parquet
+
+# 周/月榜 Top N、年榜 Top N、黑马新星 Top N、热门 Topic Top N
+top-n=50
+year-top-n=100
+rising-top-n=20
+topic-top-n=20
+
+# 是否过滤 Bot 机器人事件（dual-bot-mode=true 时同时产出含 Bot 与不含 Bot 两套榜单）
+exclude-bots=true
+dual-bot-mode=true
+
+# 可选：MySQL 8.4 直写大屏配置（留空则仅写 HDFS ADS）
+# mysql-url=jdbc:mysql://localhost:3306/github_hotlist?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+mysql-url=
+mysql-user=root
+mysql-password=

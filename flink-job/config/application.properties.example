@@ -1,0 +1,63 @@
+# ============================================
+# GitHub Flink 实时清洗作业配置示例
+# 适用环境：Flink 2.3.1 / Kafka 4.3.2 / Hadoop 3.5.0 / Hive 4.2.1
+# ============================================
+
+# 运行模式：all（同时清洗事件与热门榜单）| events | repos
+mode=all
+
+# 输入源模式：kafka（生产集群）| file（本地 JSONL 文件离线调试）
+source-mode=kafka
+input-file=
+
+# Kafka 集群地址
+kafka-bootstrap=localhost:9092
+kafka-group-id=github-flink-cleaner-group
+kafka-events-topic=github-events
+kafka-repos-topic=github-hot-repos
+# 起始位点：latest | earliest | committed
+kafka-start-offset=latest
+kafka-security-protocol=PLAINTEXT
+kafka-sasl-mechanism=
+kafka-sasl-jaas-config=
+
+# 输出配置（支持 HDFS URI 或本地路径）
+# 生产 HDFS 示例：hdfs://namenode:8020/data/github/dwd
+output-path=hdfs://namenode:8020/data/github/dwd
+# 输出格式：jsonl | tsv
+output-format=jsonl
+
+# Checkpoint 与容错配置（<=0 表示关闭）
+checkpoint-interval-ms=60000
+# 生产 HDFS Checkpoint 目录示例：hdfs://namenode:8020/flink/checkpoints/github-cleaner
+checkpoint-dir=
+
+# 算子并发度与状态去重 TTL
+parallelism=2
+dedup-ttl-hours=24
+
+# 分区时区（UTC 或 Asia/Shanghai）
+partition-timezone=UTC
+
+# FileSink 滚动策略参数
+roll-interval-sec=300
+inactivity-interval-sec=120
+max-part-size-mb=128
+
+# ============================================
+# 实时天排行榜 & 每日概览统计（每日 0:00 重置）
+# ============================================
+enable-realtime-stats=true
+# 天排行榜刷新间隔（分钟），默认每 5 分钟更新一次
+realtime-update-interval-min=5
+# 每次输出的天排行榜 Top N 条数
+realtime-top-n=50
+# 排行榜是否过滤 Bot 机器人事件（当 dual-bot-ranking=true 时同时输出过滤与未过滤两套榜单）
+exclude-bots-in-ranking=true
+dual-bot-ranking=true
+
+# 可选：MySQL 8.4 实时大屏直写配置（留空则仅写入 HDFS ads_github_daily_* 目录）
+# 示例：jdbc:mysql://localhost:3306/github_hotlist?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+mysql-url=
+mysql-user=root
+mysql-password=

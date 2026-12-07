@@ -1,0 +1,40 @@
+# Environments & secrets
+.env
+**/.env
+*.pem
+*.key
+
+# Python / uv
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+**/.pytest_cache/
+*.egg-info/
+
+# Java / Maven
+target/
+**/target/
+
+# Outputs & runtime artifacts
+*.jsonl
+*.log
+logs/
+output/
+**/output/
+spark-output/
+**/spark-output/
+spark-warehouse/
+metastore_db/
+config/application.properties
+config/spark-job.properties
+
+# Design scratch / IDE
+ui-design/.stitch/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

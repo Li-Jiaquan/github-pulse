@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+*.log
+spark-output/
+spark-warehouse/
+metastore_db/
+config/spark-job.properties
+.DS_Store

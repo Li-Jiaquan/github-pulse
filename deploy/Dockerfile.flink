@@ -1,0 +1,19 @@
+FROM maven:3.9-eclipse-temurin-17 AS builder
+WORKDIR /build
+COPY pom.xml .
+COPY src ./src
+RUN mvn clean package -DskipTests
+
+FROM eclipse-temurin:17-jre-jammy
+ARG FLINK_VERSION=2.3.1
+ENV FLINK_HOME=/opt/flink
+ENV PATH="${FLINK_HOME}/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl tar gzip && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL "https://archive.apache.org/dist/flink/flink-${FLINK_VERSION}/flink-${FLINK_VERSION}-bin-scala_2.12.tgz" \
+    | tar -xz -C /opt \
+    && mv "/opt/flink-${FLINK_VERSION}" "${FLINK_HOME}" \
+    && mkdir -p /opt/flink/jobs /data/github
+
+COPY --from=builder /build/target/github-flink-cleaner-1.0.0.jar /opt/flink/jobs/github-flink-cleaner-1.0.0.jar
+WORKDIR /opt/flink

@@ -1,0 +1,19 @@
+FROM maven:3.9-eclipse-temurin-17 AS builder
+WORKDIR /build
+COPY pom.xml .
+COPY src ./src
+RUN mvn clean package -DskipTests
+
+FROM eclipse-temurin:17-jre-jammy
+ARG SPARK_VERSION=4.3.0
+ENV SPARK_HOME=/opt/spark
+ENV PATH="${SPARK_HOME}/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl tar gzip && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL "https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz" \
+    | tar -xz -C /opt \
+    && mv "/opt/spark-${SPARK_VERSION}-bin-hadoop3" "${SPARK_HOME}" \
+    && mkdir -p /opt/spark/jobs /data/github
+
+COPY --from=builder /build/target/github-spark-ranking-1.0.0.jar /opt/spark/jobs/github-spark-ranking-1.0.0.jar
+WORKDIR /opt/spark

@@ -25,6 +25,7 @@ import com.github.hotlist.flink.sink.OutputSinkFactory;
 import com.github.hotlist.flink.source.InputSourceFactory;
 import org.apache.flink.configuration.CheckpointingOptions;
 import org.apache.flink.configuration.Configuration;
+import org.apache.flink.configuration.ExternalizedCheckpointRetention;
 import org.apache.flink.core.execution.CheckpointingMode;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.SingleOutputStreamOperator;
@@ -49,6 +50,9 @@ public class GitHubFlinkCleaningJob {
         if (!config.getCheckpointDir().isBlank()) {
             flinkConf.set(CheckpointingOptions.CHECKPOINT_STORAGE, "filesystem");
             flinkConf.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, config.getCheckpointDir());
+            flinkConf.set(
+                    CheckpointingOptions.EXTERNALIZED_CHECKPOINT_RETENTION,
+                    ExternalizedCheckpointRetention.DELETE_ON_CANCELLATION);
         }
 
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(flinkConf);

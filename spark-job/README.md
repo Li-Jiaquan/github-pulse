@@ -90,4 +90,4 @@ export HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
   --mysql-password "你的MySQL密码"
 ```
 
-> 可在虚拟机 `crontab -e` 中配置每小时跑一次 [run_spark_rankings.sh](scripts/run_spark_rankings.sh)，即可让大屏的周榜、月榜、年榜持续自动刷新。
+> 可在虚拟机 `crontab -e` 中配置每小时跑一次 [run_spark_rankings.sh](scripts/run_spark_rankings.sh)（默认启用 `--use-dws true` 增量维护 DWS 日汇总层并刷新周/月/年榜），并配置每天凌晨 `00:30` 跑一次 [run_hdfs_maintenance.sh](scripts/run_hdfs_maintenance.sh) 完成 DWD 小文件无损 GZIP 合并、孤儿 `.inprogress` 回收与分层 TTL 清理（DWD 35d / 脏数据 14d / 日 ADS 90d / DWS 1095d / 废弃 Checkpoint 3d）。

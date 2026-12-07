@@ -30,6 +30,8 @@ class SparkJobConfigTest {
         assertEquals("all", cfg.getPeriod());
         assertEquals("2026-12-07", cfg.getAnchorDate());
         assertEquals("hdfs://192.0.2.10:8020/data/github/dwd", cfg.getInputDwdPath());
+        assertEquals("hdfs://192.0.2.10:8020/data/github/dws", cfg.getDwsPath());
+        assertTrue(cfg.isUseDws());
         assertEquals(30, cfg.getTopN());
         assertEquals("json", cfg.getOutputFormat());
         assertEquals("jdbc:mysql://192.0.2.10:3306/github_hotlist", cfg.getMysqlUrl());

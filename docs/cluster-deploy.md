@@ -37,5 +37,13 @@
 
 1. **采集脚本**：在 `node-master` 运行 `uv sync && uv run github-collector`。
 2. **Flink 2.3.1**：在 `/opt/flink/conf/config.yaml` 中为 Java 17 补齐 `--add-opens` 参数，本地 `mvn clean package -DskipTests` 后提交 `github-flink-cleaner-1.0.0.jar`。
-3. **Spark 4.3.0**：本地打包 `github-spark-ranking-1.0.0.jar`，配合 `spark-job/scripts/run_spark_rankings.sh` 加入 `crontab` 每小时执行一次即可持续刷新周/月/年榜。
-4. **本地大屏**：在 `dashboard/.env` 中填写 `MYSQL_HOST=<MASTER_IP>`、`FLINK_REST_URL=http://<MASTER_IP>:8081` 后执行 `uv run github-dashboard`。
+3. **Spark 4.3.0**：本地打包 `github-spark-ranking-1.0.0.jar`，配合 `spark-job/scripts/run_spark_rankings.sh`（基于 DWS 日汇总层计算周/月/年榜）和 `spark-job/scripts/run_hdfs_maintenance.sh`（每日小文件合并、孤儿 `.inprogress` 回收与分层 TTL 清理）加入 `crontab`：
+   ```cron
+   5 * * * * . /opt/spark/jobs/spark.env && /opt/spark/jobs/run_spark_rankings.sh all >> /var/log/github-spark-ranking.log 2>&1
+   30 0 * * * . /opt/spark/jobs/spark.env && /opt/spark/jobs/run_hdfs_maintenance.sh >> /var/log/github-hdfs-maintenance.log 2>&1
+   ```
+4. **HDFS 数据生命周期与分层治理**：
+   - **DWD 明细层**（`/data/github/dwd`）：Flink 生产环境推荐 `--roll-interval-sec 900 --inactivity-interval-sec 300 --checkpoint-interval-ms 120000`；每日凌晨由维护任务将前一天小文件无损合并为 1 个 `.gz` 文件，默认保留 **35 天**（脏数据保留 **14 天**）。
+   - **DWS 日汇总层**（`/data/github/dws`）：按 `dt` 分区的 Parquet 日聚合表（含轻量 `(dt, bot_filtered, repo_name, actor_login)` 去重索引），默认保留 **1095 天（3 年）**，支撑周/月/年榜高速精确重算。
+   - **ADS 与 Checkpoints**：Flink 取消作业时自动清理外部 Checkpoint，维护任务定期清理超过 **3 天**的非运行态废弃 Checkpoint 目录；Kafka 建议配置 `log.retention.hours=72`。
+5. **本地大屏**：在 `dashboard/.env` 中填写 `MYSQL_HOST=<MASTER_IP>`、`FLINK_REST_URL=http://<MASTER_IP>:8081` 后执行 `uv run github-dashboard`。

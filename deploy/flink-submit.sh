@@ -22,10 +22,10 @@ export JVM_ARGS="--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.ba
   --kafka-start-offset earliest \
   --output-path file:///data/github/dwd \
   --output-format jsonl \
-  --checkpoint-interval-ms 30000 \
+  --checkpoint-interval-ms 60000 \
   --checkpoint-dir file:///data/github/checkpoints/github-cleaner \
-  --roll-interval-sec 45 \
-  --inactivity-interval-sec 20 \
+  --roll-interval-sec 120 \
+  --inactivity-interval-sec 60 \
   --parallelism 2 \
   --partition-timezone "${TIMEZONE:-Asia/Shanghai}" \
   --enable-realtime-stats true \

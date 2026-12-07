@@ -37,6 +37,8 @@ fi
   --week-mode iso \
   --timezone Asia/Shanghai \
   --input-dwd-path "${INPUT_DWD_PATH:-hdfs://namenode:8020/data/github/dwd}" \
+  --dws-path "${DWS_PATH:-hdfs://namenode:8020/data/github/dws}" \
+  --use-dws true \
   --output-ads-path "${OUTPUT_ADS_PATH:-hdfs://namenode:8020/data/github/ads}" \
   --output-format parquet \
   --top-n 50 \

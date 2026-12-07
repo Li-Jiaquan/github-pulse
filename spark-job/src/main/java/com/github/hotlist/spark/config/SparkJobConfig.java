@@ -25,8 +25,10 @@ public class SparkJobConfig implements Serializable {
     private String timezone = "Asia/Shanghai";
 
     private String inputDwdPath = "hdfs://localhost:8020/data/github/dwd";
+    private String dwsPath = "";
     private String outputAdsPath = "hdfs://localhost:8020/data/github/ads";
     private String outputFormat = "parquet";
+    private boolean useDws = true;
 
     private int topN = 50;
     private int yearTopN = 100;
@@ -64,8 +66,11 @@ public class SparkJobConfig implements Serializable {
         cfg.weekMode = getStr(merged, "week-mode", cfg.weekMode).toLowerCase();
 
         cfg.inputDwdPath = trimTrailingSlash(getStr(merged, "input-dwd-path", cfg.inputDwdPath));
+        String explicitDws = getStr(merged, "dws-path", "");
+        cfg.dwsPath = trimTrailingSlash(explicitDws.isBlank() ? deriveDwsPath(cfg.inputDwdPath) : explicitDws);
         cfg.outputAdsPath = trimTrailingSlash(getStr(merged, "output-ads-path", cfg.outputAdsPath));
         cfg.outputFormat = getStr(merged, "output-format", cfg.outputFormat).toLowerCase();
+        cfg.useDws = getBool(merged, "use-dws", cfg.useDws);
 
         cfg.topN = getInt(merged, "top-n", cfg.topN);
         cfg.yearTopN = getInt(merged, "year-top-n", cfg.yearTopN);
@@ -148,13 +153,22 @@ public class SparkJobConfig implements Serializable {
         return result;
     }
 
+    private static String deriveDwsPath(String dwdPath) {
+        if (dwdPath != null && dwdPath.endsWith("/dwd")) {
+            return dwdPath.substring(0, dwdPath.length() - 4) + "/dws";
+        }
+        return "hdfs://localhost:8020/data/github/dws";
+    }
+
     public String getPeriod() { return period; }
     public String getAnchorDate() { return anchorDate; }
     public String getWeekMode() { return weekMode; }
     public String getTimezone() { return timezone; }
     public String getInputDwdPath() { return inputDwdPath; }
+    public String getDwsPath() { return dwsPath; }
     public String getOutputAdsPath() { return outputAdsPath; }
     public String getOutputFormat() { return outputFormat; }
+    public boolean isUseDws() { return useDws; }
     public int getTopN() { return topN; }
     public int getYearTopN() { return yearTopN; }
     public int getRisingTopN() { return risingTopN; }

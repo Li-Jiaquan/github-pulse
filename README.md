@@ -89,7 +89,7 @@ docker compose logs -f collector flink-submitter spark-batch dashboard
 | --- | --- | --- |
 | `collector/` | GitHub API 增量采集脚本，支持 ETag 缓存、限流保护、Dry-Run | Python 3.12, `uv`, `confluent-kafka`, `httpx` |
 | `flink-job/` | 实时流式清洗、24h 状态去重、脏数据隔离、每 5 分钟日榜与 0 点重置 | Java 17, Flink 2.3.1, Kafka Connector, FileSink |
-| `spark-job/` | 基于 DWD 明细层的周榜、月榜、年榜、语言占比、每日趋势计算 | Java 17, Spark 4.3.0 SQL, Parquet, MySQL JDBC |
+| `spark-job/` | 基于 DWD → DWS 日汇总层的周/月/年榜计算，以及 HDFS 小文件无损合并与分层 TTL 生命周期治理 | Java 17, Spark 4.3.0 SQL, Parquet, MySQL JDBC |
 | `dashboard/` | 实时监控大屏后端 API 与前端展示（支持 `DEMO_MODE`） | FastAPI, Uvicorn, PyMySQL, Tailwind CSS |
 | `deploy/` | Docker Compose 所需的 Dockerfile、MySQL 建表初始化与提交脚本 | Docker, MySQL 8.4, Kafka 4.0 |
 | `docs/` | 集群分布式部署文档与效果预览截图 | Markdown |

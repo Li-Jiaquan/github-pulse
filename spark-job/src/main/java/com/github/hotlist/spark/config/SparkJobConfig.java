@@ -82,7 +82,9 @@ public class SparkJobConfig implements Serializable {
 
         cfg.mysqlUrl = getStr(merged, "mysql-url", cfg.mysqlUrl);
         cfg.mysqlUser = getStr(merged, "mysql-user", cfg.mysqlUser);
-        cfg.mysqlPassword = getStr(merged, "mysql-password", cfg.mysqlPassword);
+        String envPassword = System.getenv("MYSQL_PASSWORD");
+        cfg.mysqlPassword = getStr(merged, "mysql-password",
+                envPassword == null ? cfg.mysqlPassword : envPassword);
 
         cfg.validate();
         return cfg;

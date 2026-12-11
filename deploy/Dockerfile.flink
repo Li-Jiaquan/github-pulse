@@ -9,7 +9,7 @@ ARG FLINK_VERSION=2.3.1
 ENV FLINK_HOME=/opt/flink
 ENV PATH="${FLINK_HOME}/bin:${PATH}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl tar gzip && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get install -y --no-install-recommends curl jq tar gzip && rm -rf /var/lib/apt/lists/* \
     && curl -fsSL "https://archive.apache.org/dist/flink/flink-${FLINK_VERSION}/flink-${FLINK_VERSION}-bin-scala_2.12.tgz" \
     | tar -xz -C /opt \
     && mv "/opt/flink-${FLINK_VERSION}" "${FLINK_HOME}" \

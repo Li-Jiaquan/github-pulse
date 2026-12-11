@@ -1,0 +1,806 @@
+<!DOCTYPE html><html lang="zh-CN" class="scroll-smooth"><head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>GitHub Pulse · 滚动叙事展板</title>
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#000000",
+            "on-primary": "#ffffff",
+            "secondary": "#006e2d",
+            "on-secondary": "#ffffff",
+            "secondary-container": "#7cf994",
+            "on-secondary-container": "#007230",
+            "on-tertiary-container": "#e45405",
+            "accent-text": "#a33600",
+            "tertiary-fixed": "#ffdbce",
+            "background": "#f9f9fa",
+            "surface": "#f9f9fa",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f3f3f4",
+            "surface-container": "#eeeeef",
+            "surface-container-high": "#e8e8e9",
+            "on-surface": "#1a1c1d",
+            "on-surface-variant": "#47464b",
+            "outline": "#77767b",
+            "outline-variant": "#c8c5cb"
+          },
+          borderRadius: {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            "headline": ["Geist", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+            "display": ["Geist", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+            "body": ["Inter", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+            "label": ["JetBrains Mono", "monospace"]
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+    .chapter-dot.is-active {
+      background-color: #000000;
+      transform: scale(1.25);
+    }
+    .chapter-link.is-active {
+      color: #000000;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body antialiased min-h-[1024px] flex flex-col selection:bg-primary selection:text-on-primary" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Streamlined Sticky Header -->
+  <header class="sticky top-0 z-50 w-full bg-surface-container-lowest/95 backdrop-blur border-b border-outline-variant/80">
+    <div class="max-w-5xl mx-auto px-6 h-14 flex items-center justify-between gap-4">
+      <!-- Brand + Live Status -->
+      <div class="flex items-center gap-3">
+        <div class="w-7 h-7 rounded bg-primary flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4 text-on-primary" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path d="M3 12h4l3-9 4 18 3-9h4" stroke-linecap="square" stroke-linejoin="miter"></path>
+          </svg>
+        </div>
+        <span class="text-base font-headline font-bold tracking-tight text-on-surface">GitHub Pulse</span>
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-container-low border border-outline-variant/60 font-label text-[11px] font-medium text-secondary">
+          <span class="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse"></span>
+          LIVE · 184 ms
+        </span>
+      </div>
+
+      <!-- Center: Period Switcher -->
+      <nav aria-label="榜单周期切换" class="hidden md:flex items-center gap-1 bg-surface-container-low p-1 rounded-lg border border-outline-variant/50">
+        <button class="period-tab px-3 py-1 rounded text-xs font-headline font-semibold text-primary bg-surface-container-lowest border border-outline-variant/70 transition-colors" data-period="daily">实时日榜</button>
+        <button class="period-tab px-3 py-1 rounded text-xs font-headline text-on-surface-variant hover:text-on-surface transition-colors" data-period="weekly">周榜</button>
+        <button class="period-tab px-3 py-1 rounded text-xs font-headline text-on-surface-variant hover:text-on-surface transition-colors" data-period="monthly">月榜</button>
+        <button class="period-tab px-3 py-1 rounded text-xs font-headline text-on-surface-variant hover:text-on-surface transition-colors" data-period="yearly">年榜</button>
+      </nav>
+
+      <!-- Right: Bot Filter Toggle -->
+      <button aria-checked="true" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 hover:bg-surface-container transition-colors" id="bot-toggle" role="switch" type="button">
+        <span class="text-xs font-medium text-on-surface">过滤 Bot</span>
+        <span class="w-7 h-4 rounded-full bg-secondary flex items-center justify-end p-0.5 transition-all" id="bot-toggle-track">
+          <span class="w-3 h-3 rounded-full bg-on-secondary"></span>
+        </span>
+      </button>
+    </div>
+    <!-- Scroll Progress Bar -->
+    <div class="w-full h-1 bg-surface-container">
+      <div class="h-full bg-primary transition-all duration-150" id="scroll-progress" style="width: 12%"></div>
+    </div>
+  </header>
+
+  <!-- Floating Chapter Navigation Rail (Desktop) -->
+  <aside aria-label="叙事章节导航" class="hidden xl:flex fixed right-6 top-1/2 -translate-y-1/2 z-40 flex-col gap-3 bg-surface-container-lowest/90 backdrop-blur border border-outline-variant/70 rounded-xl px-3.5 py-4 shadow-sm">
+    <a class="chapter-link is-active flex items-center gap-2.5 text-xs text-on-surface-variant hover:text-on-surface transition-colors" data-target="chapter-00" href="#chapter-00">
+      <span class="chapter-dot is-active w-1.5 h-1.5 rounded-full bg-outline-variant transition-transform"></span>
+      <span class="font-label text-[11px]">00</span>
+      <span>今日脉搏</span>
+    </a>
+    <a class="chapter-link flex items-center gap-2.5 text-xs text-on-surface-variant hover:text-on-surface transition-colors" data-target="chapter-01" href="#chapter-01">
+      <span class="chapter-dot w-1.5 h-1.5 rounded-full bg-outline-variant transition-transform"></span>
+      <span class="font-label text-[11px]">01</span>
+      <span>今日热榜</span>
+    </a>
+    <a class="chapter-link flex items-center gap-2.5 text-xs text-on-surface-variant hover:text-on-surface transition-colors" data-target="chapter-02" href="#chapter-02">
+      <span class="chapter-dot w-1.5 h-1.5 rounded-full bg-outline-variant transition-transform"></span>
+      <span class="font-label text-[11px]">02</span>
+      <span>信号降噪</span>
+    </a>
+    <a class="chapter-link flex items-center gap-2.5 text-xs text-on-surface-variant hover:text-on-surface transition-colors" data-target="chapter-03" href="#chapter-03">
+      <span class="chapter-dot w-1.5 h-1.5 rounded-full bg-outline-variant transition-transform"></span>
+      <span class="font-label text-[11px]">03</span>
+      <span>风向新星</span>
+    </a>
+    <a class="chapter-link flex items-center gap-2.5 text-xs text-on-surface-variant hover:text-on-surface transition-colors" data-target="chapter-04" href="#chapter-04">
+      <span class="chapter-dot w-1.5 h-1.5 rounded-full bg-outline-variant transition-transform"></span>
+      <span class="font-label text-[11px]">04</span>
+      <span>热度走势</span>
+    </a>
+  </aside>
+
+  <main class="flex-1 w-full">
+
+    <!-- CHAPTER 00: PROLOGUE / HERO PULSE -->
+    <section class="story-chapter max-w-5xl mx-auto px-6 pt-12 pb-12 border-b border-outline-variant/60" id="chapter-00">
+      <div class="flex items-center gap-2.5 font-label text-xs text-on-surface-variant mb-4">
+        <span class="px-2 py-0.5 rounded bg-surface-container-low border border-outline-variant/60 text-on-surface font-semibold">CHAPTER 00</span>
+        <span>2026-12-07 · UTC+8 · 实时流式观测</span>
+      </div>
+
+      <h1 class="font-headline text-4xl sm:text-5xl font-bold tracking-tight text-on-surface leading-tight max-w-3xl">
+        今天，全球开发者在 GitHub 留下了
+        <span class="text-on-tertiary-container tabular-nums">1,284,920</span> 次脉搏
+      </h1>
+      <p class="mt-3 text-base text-on-surface-variant max-w-2xl leading-relaxed">
+        从 Kafka 事件流到 Flink 实时状态去重，我们剔除了 13.6% 的自动化脚本噪声，第一时间呈现今日最受关注的开源项目与代码动能。
+      </p>
+
+      <!-- Clean 4-Metric Editorial Strip -->
+      <div class="mt-8 grid grid-cols-2 lg:grid-cols-4 bg-surface-container-lowest border border-outline-variant rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-outline-variant/70">
+        <div class="p-5 flex flex-col gap-1.5">
+          <span class="text-xs font-medium text-on-surface-variant">今日实时事件总量</span>
+          <span class="font-label text-2xl sm:text-3xl font-bold tracking-tight text-on-surface tabular-nums">1,284,920</span>
+          <span class="font-label text-[11px] text-secondary font-medium">STREAMING · 5m 刷新</span>
+        </div>
+        <div class="p-5 flex flex-col gap-1.5">
+          <span class="text-xs font-medium text-on-surface-variant">全站热度总分</span>
+          <span class="font-label text-2xl sm:text-3xl font-bold tracking-tight text-on-surface tabular-nums">2,946,510</span>
+          <span class="font-label text-[11px] text-secondary font-medium tabular-nums">+14.8% 较昨日同期</span>
+        </div>
+        <div class="p-5 flex flex-col gap-1.5">
+          <span class="text-xs font-medium text-on-surface-variant">今日活跃仓库数</span>
+          <span class="font-label text-2xl sm:text-3xl font-bold tracking-tight text-on-surface tabular-nums">84,312</span>
+          <span class="font-label text-[11px] text-on-surface-variant tabular-nums">当日去重活跃仓库 (+6.2%)</span>
+        </div>
+        <div class="p-5 flex flex-col gap-1.5">
+          <span class="text-xs font-medium text-on-surface-variant">Star / Fork 互动</span>
+          <span class="font-label text-2xl sm:text-3xl font-bold tracking-tight text-on-surface tabular-nums">318,440</span>
+          <span class="font-label text-[11px] text-accent-text font-medium tabular-nums">Star 241.8K · Fork 76.5K</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 01: THE TOP 10 LEADERBOARD (PRIMARY FOCUS) -->
+    <section class="story-chapter max-w-5xl mx-auto px-6 py-16 border-b border-outline-variant/60" id="chapter-01">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <div class="font-label text-xs text-accent-text font-semibold tracking-wide mb-2">01 / 今日巅峰 · 核心榜单</div>
+          <h2 class="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">
+            今日实时热榜 Top 10
+          </h2>
+          <p class="mt-1.5 text-sm text-on-surface-variant">每 5 分钟刷新一次 · 按 heat_weight 综合加权排序</p>
+        </div>
+        <span class="self-start sm:self-auto px-3 py-1 rounded-full bg-surface-container-low border border-outline-variant/70 text-xs font-medium text-on-surface">仅统计人类开发者</span>
+      </div>
+
+      <div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-surface-container-low/70 border-b border-outline-variant text-[11px] font-label text-on-surface-variant uppercase">
+                <th class="py-3.5 pl-6 pr-3 font-medium w-16">排名</th>
+                <th class="py-3.5 px-3 font-medium">仓库名称</th>
+                <th class="py-3.5 px-3 font-medium w-48">热度总分</th>
+                <th class="py-3.5 px-3 font-medium text-right">Star 增量</th>
+                <th class="py-3.5 px-3 font-medium text-right">Fork 增量</th>
+                <th class="py-3.5 pl-3 pr-6 font-medium text-right">PR / Push</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant/50 text-sm">
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-bold text-accent-text tabular-nums">#01</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/deepseek-ai/DeepSeek-R1" rel="noopener noreferrer" target="_blank">
+                      <span>deepseek-ai/DeepSeek-R1</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Python</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label font-semibold text-on-surface tabular-nums w-16">98,420</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-on-tertiary-container" style="width: 100%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+1,842</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+312</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">148</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-bold text-accent-text tabular-nums">#02</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/apache/flink" rel="noopener noreferrer" target="_blank">
+                      <span>apache/flink</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Java</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label font-semibold text-on-surface tabular-nums w-16">84,190</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-on-tertiary-container" style="width: 85%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+1,204</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+284</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">216</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-bold text-accent-text tabular-nums">#03</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/astral-sh/uv" rel="noopener noreferrer" target="_blank">
+                      <span>astral-sh/uv</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Rust</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label font-semibold text-on-surface tabular-nums w-16">79,510</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-on-tertiary-container" style="width: 80%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+1,118</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+142</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">134</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#04</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/vercel/next.js" rel="noopener noreferrer" target="_blank">
+                      <span>vercel/next.js</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">TypeScript</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">72,340</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 73%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+942</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+198</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">189</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#05</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/ollama/ollama" rel="noopener noreferrer" target="_blank">
+                      <span>ollama/ollama</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Go</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">68,900</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 70%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+885</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+164</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">112</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#06</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/rust-lang/rust" rel="noopener noreferrer" target="_blank">
+                      <span>rust-lang/rust</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Rust</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">61,240</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 62%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+612</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+129</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">245</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#07</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/langchain-ai/langgraph" rel="noopener noreferrer" target="_blank">
+                      <span>langchain-ai/langgraph</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Python</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">57,810</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 58%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+584</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+118</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">96</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#08</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/vllm-project/vllm" rel="noopener noreferrer" target="_blank">
+                      <span>vllm-project/vllm</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Python</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">53,420</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 54%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+540</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+104</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">128</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#09</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/zed-industries/zed" rel="noopener noreferrer" target="_blank">
+                      <span>zed-industries/zed</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">Rust</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">48,910</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 49%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+492</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+68</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">104</td>
+              </tr>
+              <tr class="hover:bg-surface-container-low/60 transition-colors">
+                <td class="py-3.5 pl-6 pr-3 font-label font-semibold text-on-surface-variant tabular-nums">#10</td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-2.5">
+                    <a class="group inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors" href="https://github.com/modelcontextprotocol/servers" rel="noopener noreferrer" target="_blank">
+                      <span>modelcontextprotocol/servers</span>
+                      <span class="material-symbols-outlined text-[14px] text-on-surface-variant group-hover:text-accent-text transition-colors">open_in_new</span>
+                    </a>
+                    <span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-label text-on-surface-variant">TypeScript</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3">
+                  <div class="flex items-center gap-3">
+                    <span class="font-label text-on-surface tabular-nums w-16">45,180</span>
+                    <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 46%"></div></div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 text-right font-label font-semibold text-secondary tabular-nums">+468</td>
+                <td class="py-3.5 px-3 text-right font-label text-on-surface tabular-nums">+92</td>
+                <td class="py-3.5 pl-3 pr-6 text-right font-label text-on-surface-variant tabular-nums">84</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 02: SIGNAL VS NOISE (SCROLLYTELLING SPLIT) -->
+    <section class="story-chapter max-w-5xl mx-auto px-6 py-20 border-b border-outline-variant/60" id="chapter-02">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <!-- Left Sticky Narrative Column -->
+        <div class="lg:col-span-5 lg:sticky lg:top-24 flex flex-col gap-4">
+          <div class="font-label text-xs text-secondary font-semibold tracking-wide">02 / 信号与降噪</div>
+          <h2 class="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-on-surface leading-snug">
+            谁在真正驱动榜单变化？
+          </h2>
+          <p class="text-sm text-on-surface-variant leading-relaxed">
+            并非所有提交和事件都代表人类兴趣。Flink 流计算引擎在毫秒级窗口内识别并隔离 CI/CD 机器人与自动化脚本，确保热榜反映真实开发者的选择。
+          </p>
+
+          <!-- Clean Pipeline Health Summary -->
+          <div class="mt-2 p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/80 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium text-on-surface">Flink 实时链路</span>
+              <span class="inline-flex items-center gap-1.5 font-label text-[11px] text-secondary font-semibold">
+                <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>HEALTHY
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-1 font-label text-xs">
+              <div>
+                <div class="text-[11px] text-on-surface-variant">去重命中率</div>
+                <div class="font-semibold text-on-surface tabular-nums mt-0.5">99.8%</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-on-surface-variant">当前分区</div>
+                <div class="font-semibold text-on-surface tabular-nums mt-0.5">dt=12-07 / hr=22</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Visual Cards -->
+        <div class="lg:col-span-7 flex flex-col gap-6">
+          <!-- Card A: Human vs Bot -->
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col gap-5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-headline font-semibold text-on-surface">人类开发者 vs Bot 活跃对比</h3>
+              <span class="font-label text-[11px] text-on-surface-variant" id="bot-status-badge">已过滤 Bot 噪声</span>
+            </div>
+            <div class="w-full h-4 rounded-full bg-surface-container overflow-hidden flex">
+              <div class="h-full bg-primary transition-all duration-300" style="width: 86.4%"></div>
+              <div class="h-full bg-outline-variant transition-all duration-300" id="bot-bar-segment" style="width: 13.6%"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div class="p-4 rounded-lg bg-surface-container-low/70 border border-outline-variant/50">
+                <div class="flex items-center gap-2 text-xs text-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-primary"></span>人类开发者
+                </div>
+                <div class="font-label text-2xl font-bold text-on-surface tabular-nums mt-2">86.4%</div>
+                <div class="font-label text-xs text-on-surface-variant tabular-nums mt-0.5">1,110,171 次有效事件</div>
+              </div>
+              <div class="p-4 rounded-lg bg-surface-container-low/70 border border-outline-variant/50">
+                <div class="flex items-center gap-2 text-xs text-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-outline-variant"></span>Bot 机器人
+                </div>
+                <div class="font-label text-2xl font-bold text-on-surface tabular-nums mt-2">13.6%</div>
+                <div class="font-label text-xs text-on-surface-variant tabular-nums mt-0.5">174,749 次自动化事件</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card B: Event Category Breakdown -->
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col gap-5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-headline font-semibold text-on-surface">事件分类占比</h3>
+              <span class="font-label text-[11px] text-on-surface-variant">5 CATEGORIES</span>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center gap-8">
+              <div class="relative w-32 h-32 shrink-0">
+                <svg class="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" fill="none" r="38" stroke="#eeeeef" stroke-width="11"></circle>
+                  <circle cx="50" cy="50" fill="none" r="38" stroke="#000000" stroke-dasharray="81.18 238.76" stroke-dashoffset="0" stroke-width="11"></circle>
+                  <circle cx="50" cy="50" fill="none" r="38" stroke="#006e2d" stroke-dasharray="69.24 238.76" stroke-dashoffset="-81.18" stroke-width="11"></circle>
+                  <circle cx="50" cy="50" fill="none" r="38" stroke="#e45405" stroke-dasharray="57.30 238.76" stroke-dashoffset="-150.42" stroke-width="11"></circle>
+                  <circle cx="50" cy="50" fill="none" r="38" stroke="#77767b" stroke-dasharray="19.10 238.76" stroke-dashoffset="-207.72" stroke-width="11"></circle>
+                  <circle cx="50" cy="50" fill="none" r="38" stroke="#c8c5cb" stroke-dasharray="11.94 238.76" stroke-dashoffset="-226.82" stroke-width="11"></circle>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span class="font-label text-sm font-bold text-on-surface tabular-nums">1.28M</span>
+                  <span class="font-label text-[10px] text-on-surface-variant">EVENTS</span>
+                </div>
+              </div>
+              <div class="flex-1 w-full flex flex-col gap-2.5 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-on-surface font-medium"><span class="w-2.5 h-2.5 rounded-sm bg-primary"></span>互动 <span class="font-label text-[11px] text-on-surface-variant font-normal">Star / Watch / Fork</span></span>
+                  <span class="font-label font-semibold tabular-nums">34%</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-on-surface font-medium"><span class="w-2.5 h-2.5 rounded-sm bg-secondary"></span>代码 <span class="font-label text-[11px] text-on-surface-variant font-normal">Push / Commit</span></span>
+                  <span class="font-label font-semibold tabular-nums">29%</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-on-surface font-medium"><span class="w-2.5 h-2.5 rounded-sm bg-on-tertiary-container"></span>协作 <span class="font-label text-[11px] text-on-surface-variant font-normal">PR / Issue / Review</span></span>
+                  <span class="font-label font-semibold tabular-nums">24%</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-on-surface font-medium"><span class="w-2.5 h-2.5 rounded-sm bg-outline"></span>发布 <span class="font-label text-[11px] text-on-surface-variant font-normal">Release / Tag</span></span>
+                  <span class="font-label font-semibold tabular-nums">8%</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="flex items-center gap-2 text-on-surface font-medium"><span class="w-2.5 h-2.5 rounded-sm bg-outline-variant"></span>其他 <span class="font-label text-[11px] text-on-surface-variant font-normal">Wiki / Member</span></span>
+                  <span class="font-label font-semibold tabular-nums">5%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 03: ECOSYSTEM & RISING STARS -->
+    <section class="story-chapter max-w-5xl mx-auto px-6 py-20 border-b border-outline-variant/60" id="chapter-03">
+      <div class="mb-8">
+        <div class="font-label text-xs text-secondary font-semibold tracking-wide mb-2">03 / 技术风向与黑马</div>
+        <h2 class="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">
+          下一波开源浪潮正在哪里聚集？
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Left Card: Language Distribution -->
+        <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col gap-5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-headline font-semibold text-on-surface">热门编程语言分布</h3>
+            <span class="font-label text-[11px] text-on-surface-variant">STARS / REPOS</span>
+          </div>
+          <div class="flex flex-col gap-4 text-xs">
+            <div>
+              <div class="flex justify-between mb-1.5">
+                <span class="font-medium text-on-surface">Python</span>
+                <span class="font-label text-on-surface-variant tabular-nums">94,210 ★ · 28,410 仓库</span>
+              </div>
+              <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 92%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5">
+                <span class="font-medium text-on-surface">TypeScript</span>
+                <span class="font-label text-on-surface-variant tabular-nums">68,450 ★ · 19,820 仓库</span>
+              </div>
+              <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 72%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5">
+                <span class="font-medium text-on-surface">Rust</span>
+                <span class="font-label text-on-surface-variant tabular-nums">52,180 ★ · 11,240 仓库</span>
+              </div>
+              <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-on-tertiary-container" style="width: 56%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5">
+                <span class="font-medium text-on-surface">Go</span>
+                <span class="font-label text-on-surface-variant tabular-nums">41,900 ★ · 10,650 仓库</span>
+              </div>
+              <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 44%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5">
+                <span class="font-medium text-on-surface">Java</span>
+                <span class="font-label text-on-surface-variant tabular-nums">33,120 ★ · 8,420 仓库</span>
+              </div>
+              <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 35%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5">
+                <span class="font-medium text-on-surface">C++</span>
+                <span class="font-label text-on-surface-variant tabular-nums">24,840 ★ · 5,772 仓库</span>
+              </div>
+              <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden"><div class="h-full bg-primary" style="width: 26%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Card: Rising Stars -->
+        <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col gap-5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-headline font-semibold text-on-surface">黑马新星榜 (日均涨星)</h3>
+            <span class="font-label text-[11px] text-accent-text font-medium">stars_per_day</span>
+          </div>
+          <div class="divide-y divide-outline-variant/50 text-xs">
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <a class="group inline-flex items-center gap-1 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors truncate" href="https://github.com/browser-use/browser-use" rel="noopener noreferrer" target="_blank">
+                  <span class="truncate">browser-use/browser-use</span>
+                  <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-accent-text shrink-0 transition-colors">open_in_new</span>
+                </a>
+                <div class="font-label text-[11px] text-on-surface-variant mt-0.5">Python · Fork/Star 0.14</div>
+              </div>
+              <span class="font-label text-xs font-semibold text-accent-text bg-tertiary-fixed/60 px-2.5 py-1 rounded-md shrink-0 tabular-nums">+520/天</span>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <a class="group inline-flex items-center gap-1 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors truncate" href="https://github.com/All-Hands-AI/OpenHands" rel="noopener noreferrer" target="_blank">
+                  <span class="truncate">all-hands-ai/OpenHands</span>
+                  <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-accent-text shrink-0 transition-colors">open_in_new</span>
+                </a>
+                <div class="font-label text-[11px] text-on-surface-variant mt-0.5">Python · Fork/Star 0.18</div>
+              </div>
+              <span class="font-label text-xs font-semibold text-accent-text bg-tertiary-fixed/60 px-2.5 py-1 rounded-md shrink-0 tabular-nums">+448/天</span>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <a class="group inline-flex items-center gap-1 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors truncate" href="https://github.com/cline/cline" rel="noopener noreferrer" target="_blank">
+                  <span class="truncate">cline/cline</span>
+                  <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-accent-text shrink-0 transition-colors">open_in_new</span>
+                </a>
+                <div class="font-label text-[11px] text-on-surface-variant mt-0.5">TypeScript · Fork/Star 0.12</div>
+              </div>
+              <span class="font-label text-xs font-semibold text-secondary bg-secondary-container/40 px-2.5 py-1 rounded-md shrink-0 tabular-nums">+392/天</span>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <a class="group inline-flex items-center gap-1 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors truncate" href="https://github.com/juspay/hyperswitch" rel="noopener noreferrer" target="_blank">
+                  <span class="truncate">juspay/hyperswitch</span>
+                  <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-accent-text shrink-0 transition-colors">open_in_new</span>
+                </a>
+                <div class="font-label text-[11px] text-on-surface-variant mt-0.5">Rust · Fork/Star 0.11</div>
+              </div>
+              <span class="font-label text-xs font-semibold text-secondary bg-secondary-container/40 px-2.5 py-1 rounded-md shrink-0 tabular-nums">+315/天</span>
+            </div>
+            <div class="pt-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <a class="group inline-flex items-center gap-1 font-semibold text-on-surface hover:text-accent-text hover:underline underline-offset-4 transition-colors truncate" href="https://github.com/pathwaycom/pathway" rel="noopener noreferrer" target="_blank">
+                  <span class="truncate">pathwaycom/pathway</span>
+                  <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-accent-text shrink-0 transition-colors">open_in_new</span>
+                </a>
+                <div class="font-label text-[11px] text-on-surface-variant mt-0.5">Python · Fork/Star 0.09</div>
+              </div>
+              <span class="font-label text-xs font-semibold text-secondary bg-secondary-container/40 px-2.5 py-1 rounded-md shrink-0 tabular-nums">+284/天</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Topic Tags Strip -->
+      <div class="mt-6 bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="shrink-0">
+          <h3 class="text-sm font-headline font-semibold text-on-surface">热门开源 Topic 标签</h3>
+          <p class="font-label text-[11px] text-on-surface-variant mt-0.5">TOP 8 TRENDING TOPICS</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">ai-agent <strong class="text-accent-text ml-1">148</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">llm <strong class="text-accent-text ml-1">132</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">mcp <strong class="text-secondary ml-1">94</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">rust <strong class="text-on-surface-variant ml-1">87</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">flink <strong class="text-on-surface-variant ml-1">63</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">kafka <strong class="text-on-surface-variant ml-1">58</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">rag <strong class="text-on-surface-variant ml-1">51</strong></span>
+          <span class="px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/60 font-label text-xs text-on-surface tabular-nums">typescript <strong class="text-on-surface-variant ml-1">49</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 04: 24-HOUR MOMENTUM (LAST) -->
+    <section class="story-chapter max-w-5xl mx-auto px-6 py-20" id="chapter-04">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <div class="font-label text-xs text-accent-text font-semibold tracking-wide mb-2">04 / 时间轴上的爆发</div>
+          <h2 class="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">
+            24 小时实时热度与事件走势
+          </h2>
+        </div>
+        <div class="flex items-center gap-5 text-xs">
+          <span class="flex items-center gap-2 text-on-surface font-medium"><span class="w-4 h-0.5 bg-primary"></span>热度总分 (heat_weight)</span>
+          <span class="flex items-center gap-2 text-on-surface-variant"><span class="w-4 h-0.5 bg-secondary"></span>事件总量</span>
+        </div>
+      </div>
+
+      <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 sm:p-8">
+        <div class="w-full h-64 relative">
+          <svg class="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 800 200">
+            <line stroke="#eeeeef" stroke-width="1" x1="0" x2="800" y1="30" y2="30"></line>
+            <line stroke="#eeeeef" stroke-width="1" x1="0" x2="800" y1="85" y2="85"></line>
+            <line stroke="#eeeeef" stroke-width="1" x1="0" x2="800" y1="140" y2="140"></line>
+            <line stroke="#c8c5cb" stroke-dasharray="4 4" stroke-width="1" x1="16" x2="16" y1="12" y2="175"></line>
+            <!-- Heat Score Area -->
+            <polygon fill="#18181b" fill-opacity="0.05" points="16,158 80,148 145,140 210,126 275,112 340,98 405,92 470,74 535,66 600,52 665,42 730,30 784,24 784,175 16,175"></polygon>
+            <!-- Heat Score Line -->
+            <polyline fill="none" points="16,158 80,148 145,140 210,126 275,112 340,98 405,92 470,74 535,66 600,52 665,42 730,30 784,24" stroke="#000000" stroke-width="2.5"></polyline>
+            <!-- Event Volume Line -->
+            <polyline fill="none" points="16,166 80,160 145,152 210,142 275,132 340,122 405,115 470,102 535,92 600,82 665,72 730,62 784,56" stroke="#006e2d" stroke-dasharray="5 3" stroke-width="2"></polyline>
+            <!-- Latest Peak Dot -->
+            <circle cx="784" cy="24" fill="#e45405" r="5"></circle>
+          </svg>
+        </div>
+        <div class="flex justify-between font-label text-xs text-on-surface-variant pt-4 border-t border-outline-variant/50 tabular-nums">
+          <span>00:00 重置基线</span>
+          <span>04:00</span>
+          <span>08:00</span>
+          <span>12:00</span>
+          <span>16:00 跨区叠加</span>
+          <span>20:00</span>
+          <span class="text-accent-text font-semibold">22:45 最新峰值</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Minimal Technical Colophon Footer -->
+  <footer class="w-full bg-surface-container-lowest border-t border-outline-variant">
+    <div class="max-w-5xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 font-label text-xs text-on-surface-variant">
+      <div class="text-center sm:text-left">
+        数据源：GitHub REST API → Kafka 4.3.2 → Flink 2.3.1 → HDFS 3.5.0 / MySQL 8.4 · 周/月/年榜由 Hive 4.2.1 离线汇总
+      </div>
+      <div class="flex items-center gap-4 shrink-0">
+        <span class="text-secondary font-semibold">LIVE</span>
+        <span>00:00 UTC+8 重置</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // Period tab switching
+      const tabs = document.querySelectorAll('.period-tab');
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          tabs.forEach(t => {
+            t.className = 'period-tab px-3 py-1 rounded text-xs font-headline text-on-surface-variant hover:text-on-surface transition-colors';
+          });
+          tab.className = 'period-tab px-3 py-1 rounded text-xs font-headline font-semibold text-primary bg-surface-container-lowest border border-outline-variant/70 transition-colors';
+        });
+      });
+
+      // Bot filter toggle
+      const botToggle = document.getElementById('bot-toggle');
+      const botTrack = document.getElementById('bot-toggle-track');
+      const botBadge = document.getElementById('bot-status-badge');
+      let botFiltered = true;
+      botToggle.addEventListener('click', () => {
+        botFiltered = !botFiltered;
+        botToggle.setAttribute('aria-checked', String(botFiltered));
+        if (botFiltered) {
+          botTrack.classList.remove('bg-outline-variant', 'justify-start');
+          botTrack.classList.add('bg-secondary', 'justify-end');
+          botBadge.textContent = '已过滤 Bot 噪声';
+        } else {
+          botTrack.classList.remove('bg-secondary', 'justify-end');
+          botTrack.classList.add('bg-outline-variant', 'justify-start');
+          botBadge.textContent = '包含 Bot 事件';
+        }
+      });
+
+      // Scroll progress bar & active chapter tracking
+      const progressBar = document.getElementById('scroll-progress');
+      const chapters = document.querySelectorAll('.story-chapter');
+      const chapterLinks = document.querySelectorAll('.chapter-link');
+
+      function updateScrollProgress() {
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = docHeight > 0 ? Math.min(100, Math.max(10, (scrollTop / docHeight) * 100)) : 100;
+        progressBar.style.width = pct + '%';
+      }
+      window.addEventListener('scroll', updateScrollProgress, { passive: true });
+      updateScrollProgress();
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const id = entry.target.id;
+            chapterLinks.forEach(link => {
+              const dot = link.querySelector('.chapter-dot');
+              if (link.dataset.target === id) {
+                link.classList.add('is-active');
+                dot.classList.add('is-active');
+              } else {
+                link.classList.remove('is-active');
+                dot.classList.remove('is-active');
+              }
+            });
+          }
+        });
+      }, { rootMargin: '-30% 0px -55% 0px', threshold: 0.05 });
+
+      chapters.forEach(ch => observer.observe(ch));
+    })();
+  </script>
+
+
+</body></html>

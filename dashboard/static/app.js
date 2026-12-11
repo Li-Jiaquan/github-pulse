@@ -2,7 +2,8 @@
   const state = {
     period: "daily",
     botFiltered: true,
-    loading: false,
+    request: null,
+    timezone: "Asia/Shanghai",
   };
 
   function pad(n) {
@@ -33,13 +34,35 @@
       .replaceAll('"', "&quot;");
   }
 
-  // Real-time UTC+8 clock, 5-min refresh countdown, and 00:00 reset countdown
+  function githubRepoUrl(repoName) {
+    const parts = String(repoName ?? "").split("/");
+    if (parts.length !== 2 || !/^[a-zA-Z0-9-]+$/.test(parts[0]) ||
+        !/^[a-zA-Z0-9_.-]+$/.test(parts[1]) || [".", ".."].includes(parts[1])) {
+      return "";
+    }
+    return "https://github.com/" + parts.join("/");
+  }
+
+  function setAdminLink(id, value) {
+    const link = document.getElementById(id);
+    const url = URL.canParse(value) ? new URL(value) : null;
+    if (url && ["http:", "https:"].includes(url.protocol)) {
+      link.href = url.href;
+      link.hidden = false;
+    } else {
+      link.removeAttribute("href");
+      link.hidden = true;
+    }
+  }
+
+  let clock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: state.timezone, hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hourCycle: "h23",
+  });
+
+  // Use the same calendar as the Flink partitions and the daily API.
   function updateClockAndTimers() {
-    const now = new Date();
-    const utc8 = new Date(now.getTime() + (8 * 60 + now.getTimezoneOffset()) * 60000);
-    const h = utc8.getHours();
-    const m = utc8.getMinutes();
-    const s = utc8.getSeconds();
+    const [h, m, s] = clock.format(new Date()).split(":").map(Number);
 
     document.getElementById("utc8-clock").textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
 
@@ -188,7 +211,7 @@
         const pct = Math.max(4, Math.min(100, Math.round((Number(r.total_heat_score || 0) * 100) / maxScore)));
         const prPush = Number(r.pr_events || 0) + Number(r.push_events || 0);
         const lang = r.language && r.language !== "Unknown" ? esc(r.language) : "Unknown";
-        const repoUrl = esc(r.repo_url || `https://github.com/${r.repo_name}`);
+        const repoUrl = githubRepoUrl(r.repo_name);
 
         return `
           <tr class="hover:bg-surface-container-low/70 transition-colors">
@@ -211,9 +234,9 @@
             <td class="py-2.5 px-2 text-right font-label text-on-surface tabular-nums">+${fmtNum(r.fork_events)}</td>
             <td class="py-2.5 px-2 text-right font-label text-on-surface-variant tabular-nums">${fmtNum(prPush)}</td>
             <td class="py-2.5 pl-2 text-right">
-              <a class="text-on-surface-variant hover:text-on-surface" href="${repoUrl}" target="_blank" rel="noopener noreferrer" title="在 GitHub 打开">
+              ${repoUrl ? `<a class="text-on-surface-variant hover:text-on-surface" href="${repoUrl}" target="_blank" rel="noopener noreferrer" title="在 GitHub 打开">
                 <span class="material-symbols-outlined text-[15px]">open_in_new</span>
-              </a>
+              </a>` : ""}
             </td>
           </tr>
         `;
@@ -266,10 +289,13 @@
           idx < 2
             ? "text-on-tertiary-container bg-tertiary-fixed/60"
             : "text-secondary bg-secondary-container/40";
+        const repoUrl = githubRepoUrl(r.repo_name);
+        const name = esc(r.repo_name);
         return `
           <div class="${padCls} flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <a class="font-medium text-on-surface hover:underline truncate block" href="${esc(r.repo_url)}" target="_blank" rel="noopener noreferrer">${esc(r.repo_name)}</a>
+              ${repoUrl ? `<a class="font-medium text-on-surface hover:underline truncate block"
+                href="${repoUrl}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<span class="truncate block">${name}</span>`}
               <div class="font-label text-[10px] text-on-surface-variant">${esc(r.language)} · Fork/Star ${Number(r.fork_to_star_ratio || 0).toFixed(2)}</div>
             </div>
             <span class="font-label text-[11px] font-semibold ${badgeCls} px-2 py-0.5 rounded shrink-0 tabular-nums">+${fmtNum(Math.round(Number(r.stars_per_day || 0)))}/天</span>
@@ -295,12 +321,8 @@
 
   function renderPipeline(pipeline) {
     const flink = pipeline.flink || {};
-    if (pipeline.flink_ui_url) {
-      document.getElementById("flink-ui-link").href = pipeline.flink_ui_url;
-    }
-    if (pipeline.hdfs_ui_url) {
-      document.getElementById("hdfs-ui-link").href = pipeline.hdfs_ui_url;
-    }
+    setAdminLink("flink-ui-link", pipeline.flink_ui_url);
+    setAdminLink("hdfs-ui-link", pipeline.hdfs_ui_url);
 
     const healthy = flink.status === "HEALTHY";
     const badge = document.getElementById("pipeline-status-badge");
@@ -325,10 +347,22 @@
     const ov = data.overview || {};
     const meta = data.meta || {};
     const isDaily = meta.period === "daily";
+    if (meta.timezone && meta.timezone !== state.timezone) {
+      clock = new Intl.DateTimeFormat("en-GB", {
+        timeZone: meta.timezone, hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hourCycle: "h23",
+      });
+      state.timezone = meta.timezone;
+      document.getElementById("clock-zone").textContent = state.timezone;
+    }
+    const updatedMs = Date.parse(meta.updated_at);
+    document.getElementById("ranking-updated").textContent = Number.isFinite(updatedMs)
+      ? `最近计算 ${new Date(updatedMs).toLocaleString("zh-CN", { timeZone: state.timezone })}`
+      : "等待本周期数据";
 
     document.getElementById("header-latency").textContent = `${Math.round(Number(ov.avg_ingest_latency_ms || 0))} ms`;
-    document.getElementById("kpi-events-title").textContent = isDaily ? "今日实时事件总量" : "周期事件总量";
-    document.getElementById("kpi-heat-title").textContent = isDaily ? "今日全站热度总分" : "周期热度总分";
+    document.getElementById("kpi-events-title").textContent = isDaily ? "今日采样事件数" : "周期采样事件数";
+    document.getElementById("kpi-heat-title").textContent = isDaily ? "今日采样热度总分" : "周期热度总分";
     document.getElementById("kpi-repos-title").textContent = isDaily ? "今日活跃仓库数" : "周期活跃仓库数";
     document.getElementById("kpi-events-badge").textContent = isDaily ? "STREAMING" : meta.period_key;
 
@@ -373,23 +407,26 @@
   }
 
   async function loadDashboard() {
-    if (state.loading) return;
-    state.loading = true;
+    state.request?.abort();
+    const request = new AbortController();
+    state.request = request;
     const banner = document.getElementById("error-banner");
     try {
       const url = `/api/dashboard?period=${encodeURIComponent(state.period)}&bot_filtered=${state.botFiltered ? 1 : 0}`;
-      const resp = await fetch(url);
+      const resp = await fetch(url, { signal: request.signal });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
       const data = await resp.json();
+      if (state.request !== request) return;
       banner.classList.add("hidden");
       renderDashboard(data);
     } catch (err) {
+      if (state.request !== request) return;
       document.getElementById("error-banner-text").textContent = `无法加载大屏数据 (${err.message})`;
       banner.classList.remove("hidden");
     } finally {
-      state.loading = false;
+      if (state.request === request) state.request = null;
     }
   }
 

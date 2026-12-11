@@ -3,12 +3,6 @@
 -- 由 Spark 4.3.0 统计作业按 (period_type, period_key) 事务覆盖写入
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS github_hotlist
-    DEFAULT CHARACTER SET utf8mb4
-    DEFAULT COLLATE utf8mb4_unicode_ci;
-
-USE github_hotlist;
-
 -- 1. 周 / 月 / 年热榜排行榜表（支持过滤 Bot / 含 Bot 双口径）
 CREATE TABLE IF NOT EXISTS ads_github_period_ranking (
     period_type       VARCHAR(16)  NOT NULL COMMENT '周期类型: WEEK / MONTH / YEAR',

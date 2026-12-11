@@ -52,7 +52,7 @@ public class GitHubFlinkCleaningJob {
             flinkConf.set(CheckpointingOptions.CHECKPOINTS_DIRECTORY, config.getCheckpointDir());
             flinkConf.set(
                     CheckpointingOptions.EXTERNALIZED_CHECKPOINT_RETENTION,
-                    ExternalizedCheckpointRetention.DELETE_ON_CANCELLATION);
+                    ExternalizedCheckpointRetention.RETAIN_ON_CANCELLATION);
         }
 
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment(flinkConf);

@@ -51,6 +51,7 @@ def test_fetch_public_events_etag_and_304() -> None:
         assert first.poll_interval == 60
         assert first.rate_limit.remaining == 4999
 
+        client.acknowledge_events(first.etag)
         second = client.fetch_public_events()
         assert second.not_modified is True
         assert second.events == []

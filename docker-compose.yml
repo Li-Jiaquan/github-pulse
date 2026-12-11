@@ -6,18 +6,24 @@ services:
     container_name: github-pulse-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_change_me}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-github_hotlist}
       MYSQL_USER: ${MYSQL_USER:-hotlist}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hotlist_change_me}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_HOST: localhost
+      DASHBOARD_MYSQL_USER: ${DASHBOARD_MYSQL_USER:-hotlist_reader}
+      DASHBOARD_MYSQL_PASSWORD: ${DASHBOARD_MYSQL_PASSWORD:?Set DASHBOARD_MYSQL_PASSWORD}
       TZ: ${TIMEZONE:-Asia/Shanghai}
-    ports:
-      - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./deploy/mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$DASHBOARD_MYSQL_PASSWORD" mysql --protocol=TCP --host=127.0.0.1
+          --ssl-mode=REQUIRED --user="$$DASHBOARD_MYSQL_USER" --database="$$MYSQL_DATABASE"
+          --execute='SELECT 1 FROM ads_flink_pipeline_metrics LIMIT 1' >/dev/null
       interval: 10s
       timeout: 5s
       retries: 12
@@ -40,8 +46,6 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_LOG_RETENTION_HOURS: 72
-    ports:
-      - "9092:9092"
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
@@ -59,6 +63,7 @@ services:
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
+        set -e
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic github-events --partitions 3 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic github-hot-repos --partitions 3 --replication-factor 1
 
@@ -74,13 +79,23 @@ services:
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_EVENTS_PER_PAGE: "100"
-      GITHUB_EVENTS_MAX_PAGES: "1"
+      GITHUB_EVENTS_MAX_PAGES: ${GITHUB_EVENTS_MAX_PAGES:-3}
+      GITHUB_EVENTS_OUTBOX_PATH: /var/lib/github-pulse/events-pending.json
       GITHUB_EVENTS_POLL_INTERVAL: "90"
       GITHUB_REPOS_POLL_INTERVAL: "600"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_EVENTS_TOPIC: github-events
       KAFKA_REPOS_TOPIC: github-hot-repos
       LOG_LEVEL: INFO
+    volumes:
+      - collector_state:/var/lib/github-pulse
+
+  zookeeper:
+    image: zookeeper:3.9
+    restart: unless-stopped
+    volumes:
+      - zookeeper_data:/data
+      - zookeeper_datalog:/datalog
 
   flink-jobmanager:
     build:
@@ -93,36 +108,12 @@ services:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
-    ports:
-      - "${FLINK_UI_PORT:-8081}:8081"
+      zookeeper:
+        condition: service_started
     volumes:
       - github_data:/data/github
-    environment:
-      FLINK_ENV_JAVA_OPTS: "--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED"
-    command:
-      - bash
-      - -c
-      - |
-        cat > /opt/flink/conf/config.yaml <<'EOF'
-        jobmanager:
-          rpc:
-            address: flink-jobmanager
-            port: 6123
-          memory:
-            process:
-              size: 1024m
-        rest:
-          bind-address: 0.0.0.0
-          address: flink-jobmanager
-          port: 8081
-        parallelism:
-          default: 2
-        env:
-          java:
-            opts:
-              all: "--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED"
-        EOF
-        exec /opt/flink/bin/standalone-session.sh start-foreground
+      - ./deploy/flink-conf.yaml:/opt/flink/conf/config.yaml:ro
+    command: ["/opt/flink/bin/standalone-session.sh", "start-foreground"]
 
   flink-taskmanager:
     build:
@@ -134,35 +125,15 @@ services:
       - flink-jobmanager
     volumes:
       - github_data:/data/github
-    environment:
-      FLINK_ENV_JAVA_OPTS: "--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED"
-    command:
-      - bash
-      - -c
-      - |
-        cat > /opt/flink/conf/config.yaml <<'EOF'
-        jobmanager:
-          rpc:
-            address: flink-jobmanager
-            port: 6123
-        taskmanager:
-          memory:
-            process:
-              size: 1536m
-          numberOfTaskSlots: 6
-        env:
-          java:
-            opts:
-              all: "--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED"
-        EOF
-        exec /opt/flink/bin/taskmanager.sh start-foreground
+      - ./deploy/flink-conf.yaml:/opt/flink/conf/config.yaml:ro
+    command: ["/opt/flink/bin/taskmanager.sh", "start-foreground"]
 
   flink-submitter:
     build:
       context: ./flink-job
       dockerfile: ../deploy/Dockerfile.flink
     container_name: github-pulse-flink-submitter
-    restart: "no"
+    restart: "on-failure:3"
     depends_on:
       mysql:
         condition: service_healthy
@@ -173,12 +144,15 @@ services:
       flink-taskmanager:
         condition: service_started
     volumes:
+      - github_data:/data/github
+      - ./deploy/flink-conf.yaml:/opt/flink/conf/config.yaml:ro
       - ./deploy/flink-submit.sh:/opt/flink/jobs/flink-submit.sh:ro
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-github_hotlist}
       MYSQL_USER: ${MYSQL_USER:-hotlist}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hotlist_change_me}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
       TIMEZONE: ${TIMEZONE:-Asia/Shanghai}
+      FLINK_RESTORE_PATH: ${FLINK_RESTORE_PATH:-}
     entrypoint: ["bash", "/opt/flink/jobs/flink-submit.sh"]
 
   spark-batch:
@@ -198,7 +172,7 @@ services:
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-github_hotlist}
       MYSQL_USER: ${MYSQL_USER:-hotlist}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hotlist_change_me}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
       TIMEZONE: ${TIMEZONE:-Asia/Shanghai}
       SPARK_REFRESH_INTERVAL_SEC: ${SPARK_REFRESH_INTERVAL_SEC:-1800}
     entrypoint: ["bash", "/opt/spark/jobs/spark-loop.sh"]
@@ -213,18 +187,24 @@ services:
       mysql:
         condition: service_healthy
     ports:
-      - "${DASHBOARD_PORT:-8000}:8000"
+      - "127.0.0.1:${DASHBOARD_PORT:-8000}:8000"
     environment:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_DATABASE: ${MYSQL_DATABASE:-github_hotlist}
-      MYSQL_USER: ${MYSQL_USER:-hotlist}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hotlist_change_me}
+      MYSQL_USER: ${DASHBOARD_MYSQL_USER:-hotlist_reader}
+      MYSQL_PASSWORD: ${DASHBOARD_MYSQL_PASSWORD:?Set DASHBOARD_MYSQL_PASSWORD}
+      MYSQL_TLS_REQUIRED: "true"
       FLINK_REST_URL: http://flink-jobmanager:8081
-      HDFS_UI_URL: http://localhost:9870
+      FLINK_UI_URL: ${FLINK_UI_URL:-}
+      HDFS_UI_URL: ${HDFS_UI_URL:-}
+      TIMEZONE: ${TIMEZONE:-Asia/Shanghai}
       DEMO_MODE: "false"
 
 volumes:
   mysql_data:
   kafka_data:
   github_data:
+  collector_state:
+  zookeeper_data:
+  zookeeper_datalog:

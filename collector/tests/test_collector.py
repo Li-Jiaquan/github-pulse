@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from github_collector.collector import GitHubCollector
+import pytest
+
+from github_collector.collector import DeliveryError, GitHubCollector
 from github_collector.config import Settings
 from github_collector.github_client import EventsFetchResult, RateLimitInfo, RepoFetchResult
 from github_collector.kafka_sink import DryRunSink
@@ -16,6 +18,10 @@ class _FakeGitHubClient:
     def __init__(self) -> None:
         self.last_rate_limit = RateLimitInfo(limit=5000, remaining=4990, reset_ts=9999999999, poll_interval=60)
         self.closed = False
+        self.acknowledged_etags = []
+
+    def acknowledge_events(self, etag):
+        self.acknowledged_etags.append(etag)
 
     def fetch_public_events(self, stop_after_id_check=None) -> EventsFetchResult:
         e1 = GitHubEventRecord.from_raw_event(
@@ -40,6 +46,7 @@ class _FakeGitHubClient:
         )
         return EventsFetchResult(
             events=[e1, e2],
+            etag='"events-v1"',
             not_modified=False,
             poll_interval=60,
             rate_limit=self.last_rate_limit,
@@ -104,3 +111,26 @@ def test_collector_run_once_dedup_and_dump_file(tmp_path: Path) -> None:
     assert first_record["topic"] == "github-events"
     assert first_record["key"] == "org/b"  # oldest-to-newest ordering
     assert first_record["payload"]["event_id"] == "9"
+
+
+def test_undelivered_events_survive_restart(tmp_path: Path) -> None:
+    class FailingSink(DryRunSink):
+        def flush(self, timeout: float = 10.0) -> int:
+            return 1
+
+    outbox = tmp_path / "pending.json"
+    settings = Settings(github_events_outbox_path=outbox)
+    client = _FakeGitHubClient()
+    collector = GitHubCollector(settings, client, FailingSink())
+    with pytest.raises(DeliveryError):
+        collector.collect_events_once()
+    assert outbox.is_file()
+    assert not client.acknowledged_etags
+
+    sink = DryRunSink()
+    restarted = GitHubCollector(settings, client, sink)
+    assert restarted.collect_events_once() == 2
+    assert client.acknowledged_etags == ['"events-v1"']
+    assert not outbox.exists()
+    assert restarted.collect_events_once() == 0
+    assert sink.topic_counts == {"github-events": 2}

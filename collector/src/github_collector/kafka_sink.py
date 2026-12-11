@@ -22,7 +22,7 @@ class MessageSink(Protocol):
         """Enqueue a message for delivery."""
 
     def flush(self, timeout: float = 10.0) -> int:
-        """Flush pending messages. Returns remaining undelivered count (0 on full flush)."""
+        """Return the number of failed or still pending messages since the last flush."""
 
     def close(self) -> None:
         """Flush and release underlying resources."""
@@ -36,6 +36,8 @@ class KafkaSink:
     """Thread-safe confluent-kafka Producer wrapper with delivery tracking."""
 
     def __init__(self, settings: Settings) -> None:
+        if settings.kafka_acks.strip() == "0":
+            raise ValueError("Kafka acknowledgments must be enabled for delivery tracking")
         conf: dict[str, Any] = {
             "bootstrap.servers": settings.kafka_bootstrap_servers,
             "client.id": settings.kafka_client_id,
@@ -46,6 +48,7 @@ class KafkaSink:
             "batch.size": settings.kafka_batch_size,
             "retries": 5,
             "retry.backoff.ms": 200,
+            "message.timeout.ms": 30_000,
         }
 
         protocol = settings.kafka_security_protocol.upper()
@@ -62,6 +65,7 @@ class KafkaSink:
         self._delivered_count = 0
         self._failed_count = 0
         self._enqueued_since_poll = 0
+        self._reported_failures = 0
 
     def _on_delivery(self, err: KafkaError | None, msg: Message) -> None:
         if err is not None:
@@ -108,7 +112,9 @@ class KafkaSink:
         remaining = self._producer.flush(timeout)
         if remaining > 0:
             logger.warning("Kafka flush timed out with %d message(s) still in queue", remaining)
-        return remaining
+        failures = self._failed_count - self._reported_failures
+        self._reported_failures = self._failed_count
+        return remaining + failures
 
     def close(self) -> None:
         """Flush all pending messages before shutdown."""

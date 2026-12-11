@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from time import time
 from typing import Literal
 
 import uvicorn
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -17,6 +19,9 @@ from github_dashboard.flink_api import fetch_flink_status
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 STATIC_DIR = BASE_DIR / "static"
+
+logger = logging.getLogger(__name__)
+PIPELINE_MAX_AGE_MS = 15 * 60 * 1000
 
 settings = Settings()
 repo = DashboardRepository(settings)
@@ -38,7 +43,7 @@ def index() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict:
+def health(response: Response) -> dict:
     if settings.demo_mode:
         return {
             "status": "ok",
@@ -48,17 +53,23 @@ def health() -> dict:
         }
 
     mysql_ok = False
-    mysql_error = None
+    latest_update_ms = 0
     try:
-        mysql_ok = repo.ping()
-    except Exception as exc:
-        mysql_error = str(exc)
+        pipeline = repo.get_pipeline_metrics()
+        mysql_ok = True
+        latest_update_ms = int(pipeline.get("updated_ts_ms") or 0)
+    except Exception:
+        logger.exception("Could not read pipeline metrics from MySQL")
 
     flink = fetch_flink_status(settings.flink_rest_url)
+    data_fresh = 0 <= time() * 1000 - latest_update_ms <= PIPELINE_MAX_AGE_MS
+    ready = mysql_ok and data_fresh and flink["status"] == "HEALTHY"
+    response.status_code = 200 if ready else 503
     return {
-        "status": "ok" if mysql_ok else "degraded",
+        "status": "ok" if ready else "degraded",
         "mysql_ok": mysql_ok,
-        "mysql_error": mysql_error,
+        "pipeline_data_fresh": data_fresh,
+        "pipeline_updated_ts_ms": latest_update_ms,
         "flink": flink,
     }
 
@@ -70,19 +81,22 @@ def get_dashboard(
 ) -> dict:
     bf = bot_filtered == 1
     if settings.demo_mode:
-        return build_demo_dashboard(period, bf, settings.flink_rest_url, settings.hdfs_ui_url)
+        data = build_demo_dashboard(period, bf, settings.flink_ui_url, settings.hdfs_ui_url)
+        data["meta"]["timezone"] = settings.timezone
+        return data
 
     if period == "daily":
         data = repo.get_daily_dashboard(bf)
     else:
         data = repo.get_period_dashboard(PERIOD_MAP[period], bf)
 
+    data["meta"]["timezone"] = settings.timezone
     pipeline = repo.get_pipeline_metrics()
     flink = fetch_flink_status(settings.flink_rest_url)
     data["pipeline"] = {
         **pipeline,
         "flink": flink,
-        "flink_ui_url": settings.flink_rest_url,
+        "flink_ui_url": settings.flink_ui_url,
         "hdfs_ui_url": settings.hdfs_ui_url,
     }
     return data

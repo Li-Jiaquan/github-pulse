@@ -42,7 +42,7 @@ fi
   --dirty-retention-days "${DIRTY_RETENTION_DAYS:-14}" \
   --dws-retention-days "${DWS_RETENTION_DAYS:-1095}" \
   --ads-daily-retention-days "${ADS_DAILY_RETENTION_DAYS:-90}" \
-  --checkpoint-retention-days "${CHECKPOINT_RETENTION_DAYS:-3}" \
-  --compact-dwd true \
+  --checkpoint-retention-days "${CHECKPOINT_RETENTION_DAYS:-0}" \
+  --compact-dwd "${COMPACT_DWD:-false}" \
   --build-dws true \
   "${EXTRA_ARGS[@]}"

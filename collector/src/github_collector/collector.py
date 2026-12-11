@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import os
+import tempfile
 import threading
 import time
 from typing import Literal
@@ -11,10 +14,15 @@ from github_collector.config import Settings
 from github_collector.dedup import BoundedEventDeduplicator
 from github_collector.github_client import GitHubAPIError, GitHubClient, RateLimitInfo
 from github_collector.kafka_sink import MessageSink
+from github_collector.schemas import GitHubEventRecord
 
 logger = logging.getLogger(__name__)
 
 CollectorMode = Literal["all", "events", "repos"]
+
+
+class DeliveryError(RuntimeError):
+    """A batch still needs to be delivered to its destination."""
 
 
 class GitHubCollector:
@@ -32,7 +40,17 @@ class GitHubCollector:
         self._settings = settings
         self._client = client
         self._sink = sink
-        self._dedup = deduplicator or BoundedEventDeduplicator(max_size=settings.github_dedup_capacity)
+        self._dedup = (
+            deduplicator if deduplicator is not None
+            else BoundedEventDeduplicator(max_size=settings.github_dedup_capacity)
+        )
+        self._outbox = settings.github_events_outbox_path
+        self._pending_events: list[GitHubEventRecord] = []
+        self._pending_etag: str | None = None
+        if self._outbox is not None and self._outbox.exists():
+            saved = json.loads(self._outbox.read_text(encoding="utf-8"))
+            self._pending_events = [GitHubEventRecord.model_validate(record) for record in saved["events"]]
+            self._pending_etag = saved["etag"]
         self._stop_event = stop_event or threading.Event()
         self._last_events_poll_interval = settings.github_events_poll_interval
 
@@ -42,6 +60,9 @@ class GitHubCollector:
 
     def collect_events_once(self) -> int:
         """Fetch public events, deduplicate by event_id, and send new events to Kafka."""
+        if self._pending_events:
+            return self._deliver_pending_events()
+
         result = self._client.fetch_public_events(stop_after_id_check=self._dedup.contains)
 
         if result.poll_interval is not None and self._settings.github_respect_poll_interval:
@@ -60,21 +81,21 @@ class GitHubCollector:
             )
             return 0
 
-        new_count = 0
-        dup_count = 0
-        # Send oldest-to-newest within the batch so downstream stream order is cleaner.
+        batch: dict[str, GitHubEventRecord] = {}
         for record in reversed(result.events):
-            if not self._dedup.add(record.event_id):
-                dup_count += 1
-                continue
-            self._sink.send(
-                topic=self._settings.kafka_events_topic,
-                key=record.repo_name,
-                value=record.to_kafka_json(),
-            )
-            new_count += 1
+            if not self._dedup.contains(record.event_id):
+                batch.setdefault(record.event_id, record)
 
-        self._sink.flush()
+        events = list(batch.values())
+        if events:
+            self._save_outbox(events, result.etag)
+            self._pending_events = events
+            self._pending_etag = result.etag
+            new_count = self._deliver_pending_events()
+        else:
+            self._client.acknowledge_events(result.etag)
+            new_count = 0
+        dup_count = len(result.events) - new_count
         logger.info(
             "Events batch complete: fetched=%d new_sent=%d dup_skipped=%d dedup_size=%d "
             "next_poll=%ds rate_remaining=%s/%s",
@@ -87,6 +108,51 @@ class GitHubCollector:
             result.rate_limit.limit,
         )
         return new_count
+
+    def _save_outbox(self, events: list[GitHubEventRecord], etag: str | None) -> None:
+        if self._outbox is None:
+            return
+        self._outbox.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self._outbox.parent, delete=False
+        ) as pending:
+            temp_path = pending.name
+            try:
+                json.dump({"events": [record.model_dump() for record in events], "etag": etag}, pending)
+                pending.flush()
+                os.fsync(pending.fileno())
+            except BaseException:
+                pending.close()
+                os.unlink(temp_path)
+                raise
+        try:
+            os.replace(temp_path, self._outbox)
+        finally:
+            if os.path.exists(temp_path):
+                os.unlink(temp_path)
+
+    def _deliver_pending_events(self) -> int:
+        for record in self._pending_events:
+            self._sink.send(
+                topic=self._settings.kafka_events_topic,
+                key=record.repo_name,
+                value=record.to_kafka_json(),
+            )
+        self._confirm_delivery()
+        if self._outbox is not None:
+            self._outbox.unlink(missing_ok=True)
+        for record in self._pending_events:
+            self._dedup.add(record.event_id)
+        self._client.acknowledge_events(self._pending_etag)
+        sent = len(self._pending_events)
+        self._pending_events = []
+        self._pending_etag = None
+        return sent
+
+    def _confirm_delivery(self) -> None:
+        undelivered = self._sink.flush(timeout=35.0)
+        if undelivered:
+            raise DeliveryError(f"{undelivered} messages failed delivery or are still pending")
 
     def collect_repos_once(self) -> int:
         """Fetch top repositories for each configured preset and send snapshots to Kafka."""
@@ -101,7 +167,7 @@ class GitHubCollector:
                     key=repo.repo_name,
                     value=repo.to_kafka_json(),
                 )
-            self._sink.flush()
+            self._confirm_delivery()
             total_sent += len(result.repos)
             logger.info(
                 "Hot repos snapshot complete: preset=%s query=%r sent=%d rate_remaining=%s/%s",
@@ -122,7 +188,6 @@ class GitHubCollector:
             if mode in ("all", "repos"):
                 summary["repos_sent"] = self.collect_repos_once()
         finally:
-            self._sink.flush()
             self._sink.close()
             self._client.close()
         return summary
@@ -156,15 +221,17 @@ class GitHubCollector:
                 if run_events and now >= next_events_at:
                     try:
                         self.collect_events_once()
+                    except DeliveryError as exc:
+                        logger.error("Keeping GitHub events for retry: %s", exc)
                     except GitHubAPIError as exc:
                         logger.error("Events collection error: %s", exc)
                     except Exception:
                         logger.exception("Unexpected error during events collection")
-                    backoff = self._compute_rate_limit_backoff(self._client.last_rate_limit)
+                    backoff = 0.0 if self._pending_events else self._compute_rate_limit_backoff(self._client.last_rate_limit)
                     wait_events = max(float(self._last_events_poll_interval), backoff)
                     if backoff > 0:
                         logger.warning("GitHub rate limit nearly exhausted; delaying events poll by %.0fs", wait_events)
-                    next_events_at = time.monotonic() + wait_events
+                    next_events_at = time.monotonic() + (5.0 if self._pending_events else wait_events)
 
                 if run_repos and not self._stop_event.is_set() and time.monotonic() >= next_repos_at:
                     try:

@@ -31,10 +31,10 @@ public class MaintenanceConfig implements Serializable {
     private int dirtyRetentionDays = 14;
     private int dwsRetentionDays = 1095;
     private int adsDailyRetentionDays = 90;
-    private int checkpointRetentionDays = 3;
-    private int orphanInprogressHours = 24;
+    private int checkpointRetentionDays = 0;
+    private int orphanInprogressHours = 0;
 
-    private boolean compactDwd = true;
+    private boolean compactDwd = false;
     private boolean buildDws = true;
     private boolean dryRun = false;
     private String master = "";

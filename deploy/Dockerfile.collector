@@ -6,6 +6,6 @@ RUN pip install --no-cache-dir uv
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev
 
-CMD ["uv", "run", "github-collector"]
+CMD ["uv", "run", "--locked", "--no-sync", "github-collector"]

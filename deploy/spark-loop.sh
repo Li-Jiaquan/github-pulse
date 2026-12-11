@@ -28,13 +28,12 @@ while true; do
     --top-n 50 \
     --year-top-n 100 \
     --dual-bot-mode true \
-    --mysql-url "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-github_hotlist}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=${TIMEZONE:-Asia/Shanghai}" \
-    --mysql-user "${MYSQL_USER:-hotlist}" \
-    --mysql-password "${MYSQL_PASSWORD:-hotlist_change_me}" || echo "Spark batch exited with error, will retry next cycle."
+    --mysql-url "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-github_hotlist}?useUnicode=true&characterEncoding=utf8&sslMode=REQUIRED&serverTimezone=${TIMEZONE:-Asia/Shanghai}" \
+    --mysql-user "${MYSQL_USER:-hotlist}" || echo "Spark batch exited with error, will retry next cycle."
 
   if [[ "${LAST_MAINT_DATE}" != "${TODAY}" ]]; then
     echo "[$(date -Iseconds)] Running daily HDFS/data lifecycle maintenance (compaction + TTL)..."
-    /opt/spark/bin/spark-submit \
+    if /opt/spark/bin/spark-submit \
       --class com.github.hotlist.spark.GitHubHdfsMaintenanceJob \
       --master "local[2]" \
       --driver-memory 1g \
@@ -46,9 +45,11 @@ while true; do
       --dwd-path file:///data/github/dwd \
       --dws-path file:///data/github/dws \
       --ads-path file:///data/github/ads \
-      --checkpoint-dir file:///data/github/checkpoints/github-cleaner \
-      --flink-rest-url "http://flink-jobmanager:8081" || echo "Maintenance exited with error, will retry next cycle."
-    LAST_MAINT_DATE="${TODAY}"
+      --compact-dwd false; then
+      LAST_MAINT_DATE="$TODAY"
+    else
+      echo "Maintenance exited with error, will retry next cycle."
+    fi
   fi
 
   echo "Sleeping ${INTERVAL}s until next Spark refresh..."

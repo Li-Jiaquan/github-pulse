@@ -7,7 +7,7 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY static ./static
 
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev
 
 EXPOSE 8000
-CMD ["uv", "run", "uvicorn", "github_dashboard.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uv", "run", "--locked", "--no-sync", "uvicorn", "github_dashboard.app:app", "--host", "0.0.0.0", "--port", "8000"]

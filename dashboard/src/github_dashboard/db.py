@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pymysql
 from pymysql.cursors import DictCursor
@@ -15,6 +17,7 @@ class DashboardRepository:
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        self._timezone = ZoneInfo(settings.timezone)
 
     def _connect(self) -> pymysql.connections.Connection:
         return pymysql.connect(
@@ -27,6 +30,11 @@ class DashboardRepository:
             connect_timeout=5,
             read_timeout=10,
             cursorclass=DictCursor,
+            ssl={"check_hostname": False} if self._settings.mysql_tls_required and not self._settings.mysql_ssl_ca else None,
+            ssl_verify_cert=bool(self._settings.mysql_ssl_ca),
+            ssl_verify_identity=bool(self._settings.mysql_ssl_ca),
+            ssl_ca=self._settings.mysql_ssl_ca,
+            ssl_disabled=not (self._settings.mysql_tls_required or self._settings.mysql_ssl_ca),
         )
 
     def ping(self) -> bool:
@@ -63,6 +71,9 @@ class DashboardRepository:
 
     def get_daily_dashboard(self, bot_filtered: bool) -> dict[str, Any]:
         bf_int = 1 if bot_filtered else 0
+        today = datetime.now(self._timezone).date()
+        stat_date = today.isoformat()
+        previous_date = (today - timedelta(days=1)).isoformat()
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(
                 """
@@ -72,58 +83,50 @@ class DashboardRepository:
                        total_heat_score, active_repo_count, avg_ingest_latency_ms,
                        updated_at, updated_ts_ms
                 FROM ads_github_daily_overview
-                ORDER BY stat_date DESC
-                LIMIT 2
-                """
+                WHERE stat_date IN (%s, %s)
+                """,
+                (stat_date, previous_date),
             )
-            overview_rows = cur.fetchall()
-            current_overview = dict(overview_rows[0]) if overview_rows else {}
-            prev_overview = dict(overview_rows[1]) if len(overview_rows) > 1 else None
-            stat_date = current_overview.get("stat_date")
+            overview_by_date = {str(row["stat_date"]): row for row in cur.fetchall()}
+            current_overview = overview_by_date.get(stat_date, {})
+            prev_overview = overview_by_date.get(previous_date)
 
-            if not stat_date:
-                cur.execute("SELECT MAX(stat_date) AS d FROM ads_github_daily_ranking")
-                r = cur.fetchone()
-                stat_date = r["d"] if r else None
+            cur.execute(
+                """
+                SELECT rank_no, repo_id, repo_name, repo_owner, repo_short_name, repo_url,
+                       language, total_heat_score, total_events, star_events, fork_events,
+                       pr_events, issue_events, push_events, release_events, total_commits,
+                       updated_at
+                FROM ads_github_daily_ranking
+                WHERE stat_date = %s AND bot_filtered = %s
+                ORDER BY rank_no ASC
+                LIMIT 15
+                """,
+                (stat_date, bf_int),
+            )
+            ranking = [dict(r) for r in cur.fetchall()]
 
-            ranking: list[dict[str, Any]] = []
-            trend: list[dict[str, Any]] = []
-            if stat_date:
-                cur.execute(
-                    """
-                    SELECT rank_no, repo_id, repo_name, repo_owner, repo_short_name, repo_url,
-                           language, total_heat_score, total_events, star_events, fork_events,
-                           pr_events, issue_events, push_events, release_events, total_commits,
-                           updated_at
-                    FROM ads_github_daily_ranking
-                    WHERE stat_date = %s AND bot_filtered = %s
-                    ORDER BY rank_no ASC
-                    LIMIT 15
-                    """,
-                    (stat_date, bf_int),
-                )
-                ranking = [dict(r) for r in cur.fetchall()]
-
-                cur.execute(
-                    """
-                    SELECT bucket_time AS label, total_events, human_events, bot_events,
-                           star_events, fork_events, total_heat_score, active_repo_count
-                    FROM ads_github_daily_trend_5m
-                    WHERE stat_date = %s
-                    ORDER BY bucket_time ASC
-                    """,
-                    (stat_date,),
-                )
-                trend = [dict(r) for r in cur.fetchall()]
+            cur.execute(
+                """
+                SELECT bucket_time AS label, total_events, human_events, bot_events,
+                       star_events, fork_events, total_heat_score, active_repo_count
+                FROM ads_github_daily_trend_5m
+                WHERE stat_date = %s
+                ORDER BY bucket_time ASC
+                """,
+                (stat_date,),
+            )
+            trend = [dict(r) for r in cur.fetchall()]
 
             cur.execute(
                 """
                 SELECT rank_no, language, repo_count, total_stars, total_forks, avg_stars_per_day
                 FROM ads_github_daily_language_stats
-                WHERE stat_date = (SELECT MAX(stat_date) FROM ads_github_daily_language_stats)
+                WHERE stat_date = %s
                 ORDER BY rank_no ASC
                 LIMIT 6
-                """
+                """,
+                (stat_date,),
             )
             languages = [
                 {
@@ -142,10 +145,11 @@ class DashboardRepository:
                 SELECT rank_no, repo_id, repo_name, repo_url, language, description,
                        stargazers_count, forks_count, fork_to_star_ratio, repo_age_days, stars_per_day
                 FROM ads_github_rising_repos
-                WHERE stat_date = (SELECT MAX(stat_date) FROM ads_github_rising_repos)
+                WHERE stat_date = %s
                 ORDER BY rank_no ASC
                 LIMIT 5
-                """
+                """,
+                (stat_date,),
             )
             rising_repos = [dict(r) for r in cur.fetchall()]
 
@@ -153,16 +157,17 @@ class DashboardRepository:
                 """
                 SELECT rank_no, topic, repo_count, total_stars
                 FROM ads_github_daily_topic_stats
-                WHERE stat_date = (SELECT MAX(stat_date) FROM ads_github_daily_topic_stats)
+                WHERE stat_date = %s
                 ORDER BY rank_no ASC
                 LIMIT 8
-                """
+                """,
+                (stat_date,),
             )
             topics = [dict(r) for r in cur.fetchall()]
 
         heat_delta_pct = None
         active_repo_delta_pct = None
-        if prev_overview:
+        if current_overview and prev_overview:
             prev_heat = float(prev_overview.get("total_heat_score") or 0)
             curr_heat = float(current_overview.get("total_heat_score") or 0)
             if prev_heat > 0:
@@ -175,9 +180,9 @@ class DashboardRepository:
         return {
             "meta": {
                 "period": "daily",
-                "period_key": stat_date or "-",
-                "period_label": "今日实时热榜 Top 15",
-                "period_subtitle": "每 5 分钟刷新 · 00:00 自动重置",
+                "period_key": stat_date,
+                "period_label": "今日公开事件热榜 Top 15",
+                "period_subtitle": "GitHub 公开事件采样 · 每 5 分钟计算 · 00:00 重置",
                 "bot_filtered": bot_filtered,
                 "updated_at": current_overview.get("updated_at", ""),
             },

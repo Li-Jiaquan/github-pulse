@@ -18,10 +18,14 @@ class Settings(BaseSettings):
     mysql_database: str = "github_hotlist"
     mysql_user: str = "hotlist"
     mysql_password: str = ""
+    mysql_tls_required: bool = False
+    mysql_ssl_ca: str | None = None
 
     flink_rest_url: str = "http://localhost:8081"
-    hdfs_ui_url: str = "http://localhost:9870"
+    flink_ui_url: str = ""
+    hdfs_ui_url: str = ""
+    timezone: str = "Asia/Shanghai"
 
     demo_mode: bool = False
-    dashboard_host: str = "0.0.0.0"
+    dashboard_host: str = "127.0.0.1"
     dashboard_port: int = 8000

@@ -3,12 +3,6 @@
 -- 由 Flink 实时作业每 5 分钟自动 Upsert 更新，每日 00:00 自动开启新 stat_date
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS github_hotlist
-    DEFAULT CHARACTER SET utf8mb4
-    DEFAULT COLLATE utf8mb4_unicode_ci;
-
-USE github_hotlist;
-
 -- 1. 实时天排行榜表（支持过滤 Bot / 不过滤 Bot 双口径，每天 0:00 重置）
 CREATE TABLE IF NOT EXISTS ads_github_daily_ranking (
     stat_date        VARCHAR(10)  NOT NULL COMMENT '统计日期 YYYY-MM-DD',

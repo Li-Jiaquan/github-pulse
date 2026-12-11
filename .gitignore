@@ -19,6 +19,7 @@ target/
 **/target/
 
 # Outputs & runtime artifacts
+collector/.state/
 *.jsonl
 *.log
 logs/
@@ -30,6 +31,9 @@ spark-warehouse/
 metastore_db/
 config/application.properties
 config/spark-job.properties
+
+# Frontend build dependencies
+node_modules/
 
 # Design scratch / IDE
 ui-design/.stitch/

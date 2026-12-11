@@ -55,7 +55,14 @@ public class GitHubPeriodRankingJob {
             builder.master(config.getMaster());
         }
 
-        try (SparkSession spark = builder.getOrCreate()) {
+        Path dwdRoot = new Path(config.getInputDwdPath());
+        try (SparkSession spark = builder.getOrCreate();
+             var warehouseLock = HdfsLifecycleHelper.lockWarehouse(
+                     dwdRoot.getFileSystem(spark.sparkContext().hadoopConfiguration()), dwdRoot)) {
+            FileSystem fs = dwdRoot.getFileSystem(spark.sparkContext().hadoopConfiguration());
+            for (String table : List.of("dwd_github_events", "dwd_github_hot_repos")) {
+                HdfsLifecycleHelper.recoverCompactionBackups(fs, dwdRoot, table, false);
+            }
             List<PeriodRange> periods = PeriodRange.resolvePeriods(config);
             String computedAt = ISO_UTC.format(Instant.now());
             boolean mysqlEnabled = !config.getMysqlUrl().isBlank();

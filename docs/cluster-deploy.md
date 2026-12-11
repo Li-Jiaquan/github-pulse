@@ -37,13 +37,14 @@
 
 1. **采集脚本**：在 `node-master` 运行 `uv sync && uv run github-collector`。
 2. **Flink 2.3.1**：在 `/opt/flink/conf/config.yaml` 中为 Java 17 补齐 `--add-opens` 参数，本地 `mvn clean package -DskipTests` 后提交 `github-flink-cleaner-1.0.0.jar`。
-3. **Spark 4.3.0**：本地打包 `github-spark-ranking-1.0.0.jar`，配合 `spark-job/scripts/run_spark_rankings.sh`（基于 DWS 日汇总层计算周/月/年榜）和 `spark-job/scripts/run_hdfs_maintenance.sh`（每日小文件合并、孤儿 `.inprogress` 回收与分层 TTL 清理）加入 `crontab`：
+   Flink 管理端仅对私网或认证代理开放。多节点部署应配置 ZooKeeper HA，并将 HA 元数据和 checkpoint 放在各 JobManager 可访问的 HDFS 上。升级前保留并校验 savepoint。
+3. **Spark 4.3.0**：本地打包 `github-spark-ranking-1.0.0.jar`，配合 `spark-job/scripts/run_spark_rankings.sh`（基于 DWS 日汇总层计算周/月/年榜）和 `spark-job/scripts/run_hdfs_maintenance.sh`（分层 TTL 清理和可选的离线合并）加入 `crontab`：
    ```cron
    5 * * * * . /opt/spark/jobs/spark.env && /opt/spark/jobs/run_spark_rankings.sh all >> /var/log/github-spark-ranking.log 2>&1
    30 0 * * * . /opt/spark/jobs/spark.env && /opt/spark/jobs/run_hdfs_maintenance.sh >> /var/log/github-hdfs-maintenance.log 2>&1
    ```
 4. **HDFS 数据生命周期与分层治理**：
-   - **DWD 明细层**（`/data/github/dwd`）：Flink 生产环境推荐 `--roll-interval-sec 900 --inactivity-interval-sec 300 --checkpoint-interval-ms 120000`；每日凌晨由维护任务将前一天小文件无损合并为 1 个 `.gz` 文件，默认保留 **35 天**（脏数据保留 **14 天**）。
+   - **DWD 明细层**（`/data/github/dwd`）：Flink 生产环境推荐 `--roll-interval-sec 900 --inactivity-interval-sec 300 --checkpoint-interval-ms 120000`；默认保留明细 **35 天**、脏数据 **14 天**。小文件合并默认关闭。仅在 Flink 写入已暂停、受影响日期的文件已完成提交时通过 `COMPACT_DWD=true` 手动合并。发生中断时，下一次维护或排名作业会先找回缺失的原分区。若原分区和 `.bak` 同时存在，保留两份并核对后再继续。
    - **DWS 日汇总层**（`/data/github/dws`）：按 `dt` 分区的 Parquet 日聚合表（含轻量 `(dt, bot_filtered, repo_name, actor_login)` 去重索引），默认保留 **1095 天（3 年）**，支撑周/月/年榜高速精确重算。
-   - **ADS 与 Checkpoints**：Flink 取消作业时自动清理外部 Checkpoint，维护任务定期清理超过 **3 天**的非运行态废弃 Checkpoint 目录；Kafka 建议配置 `log.retention.hours=72`。
+   - **ADS 与 Checkpoints**：Flink 取消作业时保留外部 checkpoint。checkpoint 和 `.inprogress` 的自动删除默认关闭，启用前先验证恢复点和文件归属。Kafka 建议配置 `log.retention.hours=72`。Spark 排名和维护共享仓库锁。HDFS 下若异常终止遗留 `_spark_warehouse.lock`，先确认没有活跃 Spark 任务，再移除锁并重试。
 5. **本地大屏**：在 `dashboard/.env` 中填写 `MYSQL_HOST=<MASTER_IP>`、`FLINK_REST_URL=http://<MASTER_IP>:8081` 后执行 `uv run github-dashboard`。

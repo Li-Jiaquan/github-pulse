@@ -1,56 +1,59 @@
-"""Lightweight Flink 2.3.1 REST API client for Checkpoint & Job health telemetry."""
+"""Flink job and checkpoint readiness for the dashboard."""
 
 from __future__ import annotations
 
+import logging
+from time import time
 from typing import Any
 
 import httpx
 
+logger = logging.getLogger(__name__)
+JOB_NAME = "GitHub-HotList-Flink-Cleaning-Job"
+CHECKPOINT_MAX_AGE_MS = 5 * 60 * 1000
+
 
 def fetch_flink_status(flink_rest_url: str) -> dict[str, Any]:
-    """Query Flink `/jobs/overview` and `/jobs/{jid}/checkpoints`."""
     base = flink_rest_url.rstrip("/")
+    result: dict[str, Any] = {
+        "status": "UNREACHABLE",
+        "job_state": "UNREACHABLE",
+        "completed_checkpoints": 0,
+        "failed_checkpoints": 0,
+    }
     try:
         with httpx.Client(timeout=2.5) as client:
-            overview_resp = client.get(f"{base}/jobs/overview")
-            overview_resp.raise_for_status()
-            jobs = overview_resp.json().get("jobs", [])
+            overview = client.get(f"{base}/jobs/overview")
+            overview.raise_for_status()
+            jobs = [job for job in overview.json()["jobs"] if job.get("name") == JOB_NAME]
             if not jobs:
-                return {"status": "NO_JOBS", "job_state": "IDLE", "completed_checkpoints": 0, "failed_checkpoints": 0}
-
-            target = next(
-                (j for j in jobs if j.get("state") == "RUNNING" and "GitHub" in str(j.get("name", ""))),
-                next((j for j in jobs if j.get("state") == "RUNNING"), jobs[0]),
+                return {**result, "status": "NO_JOBS", "job_state": "IDLE"}
+            job = max(jobs, key=lambda item: (item["state"] == "RUNNING", item.get("start-time", 0)))
+            job_id = job["jid"]
+            state = job["state"]
+            tasks = job.get("tasks") or {}
+            result.update(
+                status=state, job_state=state, job_id=job_id, job_name=JOB_NAME,
+                running_tasks=int(tasks.get("running") or 0),
+                total_tasks=int(tasks.get("total") or 0),
             )
-            jid = target["jid"]
-            tasks = target.get("tasks") or {}
+            if state != "RUNNING":
+                return result
 
-            ckpt_completed = 0
-            ckpt_failed = 0
-            try:
-                ckpt_resp = client.get(f"{base}/jobs/{jid}/checkpoints")
-                if ckpt_resp.status_code == 200:
-                    counts = ckpt_resp.json().get("counts") or {}
-                    ckpt_completed = int(counts.get("completed") or 0)
-                    ckpt_failed = int(counts.get("failed") or 0)
-            except Exception:
-                pass
-
-            return {
-                "status": "HEALTHY" if target.get("state") == "RUNNING" else str(target.get("state", "UNKNOWN")),
-                "job_id": jid,
-                "job_name": target.get("name", ""),
-                "job_state": target.get("state", "UNKNOWN"),
-                "running_tasks": int(tasks.get("running") or 0),
-                "total_tasks": int(tasks.get("total") or 0),
-                "completed_checkpoints": ckpt_completed,
-                "failed_checkpoints": ckpt_failed,
-            }
-    except Exception as exc:
-        return {
-            "status": "UNREACHABLE",
-            "job_state": "UNREACHABLE",
-            "completed_checkpoints": 0,
-            "failed_checkpoints": 0,
-            "error": str(exc),
-        }
+            result["status"] = "CHECKPOINT_UNAVAILABLE"
+            response = client.get(f"{base}/jobs/{job_id}/checkpoints")
+            response.raise_for_status()
+            checkpoints = response.json()
+            counts = checkpoints.get("counts") or {}
+            latest = (checkpoints.get("latest") or {}).get("completed") or {}
+            completed_at_ms = int(latest.get("latest_ack_timestamp") or 0)
+            fresh = 0 <= time() * 1000 - completed_at_ms <= CHECKPOINT_MAX_AGE_MS
+            result.update(
+                status="HEALTHY" if fresh else "CHECKPOINT_STALE",
+                latest_checkpoint_ts_ms=completed_at_ms,
+                completed_checkpoints=int(counts.get("completed") or 0),
+                failed_checkpoints=int(counts.get("failed") or 0),
+            )
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+        logger.warning("Could not read Flink readiness from its REST API", exc_info=True)
+    return result

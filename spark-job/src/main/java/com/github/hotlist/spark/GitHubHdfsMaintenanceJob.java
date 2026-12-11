@@ -62,12 +62,19 @@ public class GitHubHdfsMaintenanceJob {
             builder.master(config.getMaster());
         }
 
-        try (SparkSession spark = builder.getOrCreate()) {
-            FileSystem dwdFs = new Path(config.getDwdPath()).getFileSystem(spark.sparkContext().hadoopConfiguration());
+        Path dwdRoot = new Path(config.getDwdPath());
+        try (SparkSession spark = builder.getOrCreate();
+             var warehouseLock = config.isDryRun() ? null : HdfsLifecycleHelper.lockWarehouse(
+                     dwdRoot.getFileSystem(spark.sparkContext().hadoopConfiguration()), dwdRoot)) {
+            FileSystem dwdFs = dwdRoot.getFileSystem(spark.sparkContext().hadoopConfiguration());
             FileSystem dwsFs = new Path(config.getDwsPath()).getFileSystem(spark.sparkContext().hadoopConfiguration());
 
-            // Step A: Orphan .inprogress cleanup
-            int orphanRemoved = cleanOrphanInprogress(dwdFs, new Path(config.getDwdPath()), null, anchorDate, nowMs, config);
+            for (String table : List.of("dwd_github_events", "dwd_github_hot_repos")) {
+                HdfsLifecycleHelper.recoverCompactionBackups(dwdFs, dwdRoot, table, config.isDryRun());
+            }
+
+            int orphanRemoved = config.getOrphanInprogressHours() > 0
+                    ? cleanOrphanInprogress(dwdFs, dwdRoot, null, anchorDate, nowMs, config) : 0;
 
             // Step B: DWS Daily Materialization (past days missing from DWS + yesterday)
             int dwsDaysBuilt = 0;
@@ -248,7 +255,15 @@ public class GitHubHdfsMaintenanceJob {
                 continue;
             }
             Path partPath = entry.getValue();
-            List<Path> dataFiles = collectDataFiles(fs, partPath);
+            Map<String, CompactionFile> inventory = compactionInventory(fs, partPath);
+            if (inventory.keySet().stream().anyMatch(name -> name.contains(".inprogress."))) {
+                LOG.warn("Skipping compaction of {} with uncommitted Flink files", partPath);
+                continue;
+            }
+            List<Path> dataFiles = inventory.entrySet().stream()
+                    .filter(file -> file.getValue().length() > 0 && isDataFile(new Path(file.getKey())))
+                    .map(file -> new Path(partPath, file.getKey()))
+                    .toList();
             if (dataFiles.isEmpty()) {
                 continue;
             }
@@ -273,7 +288,7 @@ public class GitHubHdfsMaintenanceJob {
                 fs.delete(tmpPartDir, true);
             }
             if (fs.exists(backupDir)) {
-                fs.delete(backupDir, true);
+                throw new IOException("Preserving previous compaction backup " + backupDir);
             }
 
             Dataset<String> rawLines = spark.read().textFile(inputPaths).cache();
@@ -293,39 +308,49 @@ public class GitHubHdfsMaintenanceJob {
                                 + ": src=" + srcCount + " dst=" + dstCount);
             }
 
-            // Atomic swap with rollback protection
-            fs.mkdirs(tmpRoot);
-            if (!fs.rename(partPath, backupDir)) {
-                throw new IOException("Failed to move original partition to backup: " + partPath);
+            HdfsLifecycleHelper.renameWithoutOverwrite(fs, partPath, backupDir);
+            try {
+                HdfsLifecycleHelper.renameWithoutOverwrite(fs, tmpPartDir, partPath);
+            } catch (IOException failure) {
+                try {
+                    HdfsLifecycleHelper.renameWithoutOverwrite(fs, backupDir, partPath);
+                } catch (IOException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
             }
-            if (!fs.rename(tmpPartDir, partPath)) {
-                fs.rename(backupDir, partPath);
-                throw new IOException("Failed to move compacted partition into place: " + partPath);
+            if (!inventory.equals(compactionInventory(fs, backupDir))) {
+                throw new IOException("Source files changed during compaction; preserving backup " + backupDir);
             }
-            fs.delete(backupDir, true);
+            if (!fs.delete(backupDir, true)) {
+                throw new IOException("Could not remove the verified compaction backup " + backupDir);
+            }
             LOG.info("Compacted {}/dt={}: {} files -> 1 gzip file ({} lines verified)",
                     tableName, dt, dataFiles.size(), dstCount);
             compacted++;
         }
 
-        Path tmpBase = new Path(config.getDwdPath(), "_compaction_tmp");
-        if (!config.isDryRun() && fs.exists(tmpBase)) {
-            fs.delete(tmpBase, true);
-        }
         return compacted;
     }
 
-    private static List<Path> collectDataFiles(FileSystem fs, Path dir) throws IOException {
-        List<Path> files = new ArrayList<>();
-        for (FileStatus st : fs.listStatus(dir)) {
-            String name = st.getPath().getName();
-            if (st.isDirectory()) {
-                files.addAll(collectDataFiles(fs, st.getPath()));
-            } else if (!name.startsWith(".") && !name.startsWith("_") && !name.contains(".inprogress.") && st.getLen() > 0) {
-                files.add(st.getPath());
-            }
+    private record CompactionFile(long length, long modifiedAt) {}
+
+    private static Map<String, CompactionFile> compactionInventory(FileSystem fs, Path root) throws IOException {
+        String rootPath = fs.makeQualified(root).toUri().getPath();
+        int prefixLength = rootPath.endsWith("/") ? rootPath.length() : rootPath.length() + 1;
+        Map<String, CompactionFile> result = new TreeMap<>();
+        var files = fs.listFiles(root, true);
+        while (files.hasNext()) {
+            FileStatus file = files.next();
+            String relative = file.getPath().toUri().getPath().substring(prefixLength);
+            result.put(relative, new CompactionFile(file.getLen(), file.getModificationTime()));
         }
-        return files;
+        return result;
+    }
+
+    private static boolean isDataFile(Path path) {
+        String name = path.getName();
+        return !name.startsWith(".") && !name.startsWith("_");
     }
 
     private static int purgeExpiredPartitions(
@@ -353,7 +378,7 @@ public class GitHubHdfsMaintenanceJob {
     }
 
     private static int cleanStaleCheckpoints(SparkSession spark, MaintenanceConfig config, long nowMs) throws IOException {
-        if (config.getCheckpointDir().isBlank()) {
+        if (config.getCheckpointDir().isBlank() || config.getCheckpointRetentionDays() <= 0) {
             return 0;
         }
         Optional<Set<String>> activeJobsOpt = HdfsLifecycleHelper.fetchActiveFlinkJobIds(config.getFlinkRestUrl());
@@ -367,7 +392,7 @@ public class GitHubHdfsMaintenanceJob {
         if (!fs.exists(cpRoot)) {
             return 0;
         }
-        long thresholdMs = Math.max(0, config.getCheckpointRetentionDays()) * 86_400_000L;
+        long thresholdMs = config.getCheckpointRetentionDays() * 86_400_000L;
         int deleted = 0;
         for (FileStatus st : fs.listStatus(cpRoot)) {
             if (!st.isDirectory()) {

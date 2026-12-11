@@ -37,6 +37,7 @@ class EventsFetchResult:
     """Result of a `/events` polling cycle."""
 
     events: list[GitHubEventRecord] = field(default_factory=list)
+    etag: str | None = None
     not_modified: bool = False
     poll_interval: int | None = None
     rate_limit: RateLimitInfo = field(default_factory=RateLimitInfo)
@@ -206,6 +207,10 @@ class GitHubClient:
 
         raise GitHubAPIError(f"GitHub API {method} {path} failed after {max_attempts} attempts: {last_error}")
 
+    def acknowledge_events(self, etag: str | None) -> None:
+        """Advance the conditional request only after Kafka delivery."""
+        self._events_etag = etag
+
     def fetch_public_events(
         self,
         stop_after_id_check: Callable[[str], bool] | None = None,
@@ -215,6 +220,9 @@ class GitHubClient:
         max_pages = self._settings.github_events_max_pages
         collected_dt = datetime.now(timezone.utc)
         records: list[GitHubEventRecord] = []
+        etag = None
+        hit_known_event = False
+        has_more = False
 
         for page in range(1, max_pages + 1):
             req_headers: dict[str, str] = {}
@@ -238,8 +246,6 @@ class GitHubClient:
 
             if page == 1:
                 etag = response.headers.get("ETag")
-                if etag:
-                    self._events_etag = etag
 
             payload = response.json()
             if not isinstance(payload, list):
@@ -254,11 +260,16 @@ class GitHubClient:
                 if stop_after_id_check and stop_after_id_check(record.event_id):
                     hit_known_event = True
 
-            if hit_known_event or len(payload) < per_page:
+            has_more = 'next' in response.links or len(payload) >= per_page
+            if hit_known_event or not has_more:
                 break
+
+        if has_more and not hit_known_event and stop_after_id_check:
+            logger.warning("GitHub /events page limit reached without a known event; older events may be missing")
 
         return EventsFetchResult(
             events=records,
+            etag=etag,
             not_modified=False,
             poll_interval=self._last_rate_limit.poll_interval,
             rate_limit=self._last_rate_limit,

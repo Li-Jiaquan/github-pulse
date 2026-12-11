@@ -12,7 +12,7 @@ def build_demo_dashboard(period: str, bot_filtered: bool, flink_ui_url: str, hdf
     bot_mult = 1.0 if bot_filtered else 1.15
 
     labels = {
-        "daily": ("今日实时热榜 Top 15 (演示数据)", "每 5 分钟刷新 · 00:00 自动重置", "2026-12-07"),
+        "daily": ("今日实时热榜 Top 15 (演示数据)", "GitHub 公开事件采样示例 · 00:00 重置", "2026-12-07"),
         "weekly": ("周榜热榜 Top 15 (演示数据)", "Spark 4.3.0 ISO 周周期汇总", "2026-W50"),
         "monthly": ("月榜热榜 Top 15 (演示数据)", "Spark 4.3.0 自然月周期汇总", "2026-12"),
         "yearly": ("年榜热榜 Top 15 (演示数据)", "Spark 4.3.0 自然年周期汇总", "2026"),

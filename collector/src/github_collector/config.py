@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator
@@ -32,6 +33,7 @@ class Settings(BaseSettings):
     github_repo_presets: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["daily_rising", "weekly_rising", "active_hot"]
     )
+    github_events_outbox_path: Path | None = None
     github_dedup_capacity: int = Field(default=20000, ge=100)
 
     # Kafka settings
@@ -52,7 +54,10 @@ class Settings(BaseSettings):
     # Runtime settings
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
-    @field_validator("github_token", "kafka_sasl_mechanism", "kafka_sasl_username", "kafka_sasl_password", mode="before")
+    @field_validator(
+        "github_token", "github_events_outbox_path", "kafka_sasl_mechanism",
+        "kafka_sasl_username", "kafka_sasl_password", mode="before",
+    )
     @classmethod
     def _empty_str_to_none(cls, value: Any) -> Any:
         if isinstance(value, str) and not value.strip():

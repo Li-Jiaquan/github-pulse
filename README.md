@@ -56,19 +56,22 @@ uv run github-dashboard
 
 ---
 
-### 方式二：3 分钟 Docker Compose 一键全链路部署（推荐）
+### 方式二：Docker Compose 全链路部署（推荐）
 
 只需安装 Docker 与 Docker Compose，一条命令自动拉起 **MySQL 8.4 + Kafka KRaft + Python 采集器 + Flink 2.3.1 + Spark 4.3.0 + 大屏 Web**：
 
 ```bash
 cp .env.example .env
-# 强烈建议在 .env 中填入你的 GITHUB_TOKEN（公开只读即可，限流从 60 次/h 提升至 5000 次/h）
+# 在 .env 中填写三个独立的随机口令：MYSQL_ROOT_PASSWORD、MYSQL_PASSWORD、DASHBOARD_MYSQL_PASSWORD
+# 建议填写 GITHUB_TOKEN，采集器使用 GitHub 公开 API
 docker compose up -d --build
 ```
 
+大屏默认仅绑定宿主机的 `127.0.0.1`。公网发布时，在宿主机部署 HTTPS 反向代理。应用公开接口 `/api/health` 会在 MySQL 指标、Flink checkpoint 或数据新鲜度异常时返回 `503`。
+
 启动后访问：
 - **实时可视化大屏**：`http://localhost:8000`
-- **Flink Web 控制台**：`http://localhost:8081`
+- Flink、MySQL、Kafka 和 ZooKeeper 使用 Compose 网络。需要管理控制台时，通过私网或有认证的反向代理访问。
 
 查看采集与作业日志：
 ```bash
@@ -76,6 +79,14 @@ docker compose logs -f collector flink-submitter spark-batch dashboard
 ```
 
 ---
+
+GitHub `/events` 是公开事件采样源。采集默认最多读取 3 页并遵守上游轮询间隔，日榜每 5 分钟计算一次。GitHub 投递到 API 的延迟可能达到数小时。已经读取且尚未确认的事件保存在 `collector_state` 卷，Kafka 恢复后会重试该批。
+
+#### 从旧版 Compose 升级
+
+1. 保存 MySQL 和数据卷备份，给原 Flink 作业创建并校验可读的 savepoint。保存点放在 `github_data` 挂载下的路径，供新作业读取。
+2. 对已有 MySQL 卷，保留数据库名和现行数据库密码，增加大屏只读账号配置。初始化目录只在空卷自动运行，已有卷启动 MySQL 后执行 `docker compose exec -T mysql bash /docker-entrypoint-initdb.d/03_dashboard_reader.sh`。如果要换数据库名，先完成数据迁移。
+3. 在首次迁移时把 `FLINK_RESTORE_PATH` 配置为已验证的路径，例如 `file:///data/github/savepoints/<savepoint>`，启动后验证 Kafka offset、Flink checkpoint 和榜单，再清空该一次性配置。保留 `github_data` 以及 ZooKeeper 的两个卷，用于后续 JobManager 恢复。
 
 ### 方式三：多节点分布式集群部署（VMware / 物理机）
 
@@ -111,6 +122,10 @@ docker compose logs -f collector flink-submitter spark-batch dashboard
 
 ---
 
-## 5. 开源协议
+## 5. 大屏静态样式
+
+服务直接读取随代码交付的 `dashboard/static/dashboard.css`。修改样式后在 `dashboard` 目录执行 `npm ci` 和 `npm run build:css`，并提交生成的 CSS。
+
+## 6. 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。

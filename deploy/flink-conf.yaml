@@ -1,0 +1,14 @@
+jobmanager.rpc.address: flink-jobmanager
+jobmanager.rpc.port: 6123
+jobmanager.memory.process.size: 1024m
+rest.bind-address: 0.0.0.0
+rest.address: flink-jobmanager
+rest.port: 8081
+taskmanager.memory.process.size: 1536m
+taskmanager.numberOfTaskSlots: 6
+parallelism.default: 2
+high-availability.type: zookeeper
+high-availability.zookeeper.quorum: zookeeper:2181
+high-availability.cluster-id: /github-pulse
+high-availability.storageDir: file:///data/github/flink-ha
+env.java.opts.all: "--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED"

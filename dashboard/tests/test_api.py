@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from time import time
+
+import pytest
 from fastapi.testclient import TestClient
 
 from github_dashboard import app as app_module
 
 
 def test_health_endpoint(monkeypatch) -> None:
-    monkeypatch.setattr(app_module.repo, "ping", lambda: True)
+    monkeypatch.setattr(app_module.settings, "demo_mode", False)
+    monkeypatch.setattr(app_module.repo, "get_pipeline_metrics",
+                        lambda: {"updated_ts_ms": int(time() * 1000)})
     monkeypatch.setattr(
         app_module,
         "fetch_flink_status",
@@ -24,7 +29,19 @@ def test_health_endpoint(monkeypatch) -> None:
     assert body["flink"]["completed_checkpoints"] == 12
 
 
+@pytest.mark.parametrize(("flink_status", "age_ms"), [("UNREACHABLE", 0), ("HEALTHY", 16 * 60 * 1000)])
+def test_health_degrades_with_unavailable_flink_or_stale_data(monkeypatch, flink_status, age_ms) -> None:
+    monkeypatch.setattr(app_module.settings, "demo_mode", False)
+    monkeypatch.setattr(app_module.repo, "get_pipeline_metrics",
+                        lambda: {"updated_ts_ms": int(time() * 1000) - age_ms})
+    monkeypatch.setattr(app_module, "fetch_flink_status", lambda _: {"status": flink_status})
+    response = TestClient(app_module.app).get("/api/health")
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
+
+
 def test_dashboard_daily_and_weekly(monkeypatch) -> None:
+    monkeypatch.setattr(app_module.settings, "demo_mode", False)
     monkeypatch.setattr(
         app_module.repo,
         "get_daily_dashboard",

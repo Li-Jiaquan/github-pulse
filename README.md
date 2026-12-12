@@ -8,11 +8,38 @@
 
 基于 **GitHub REST API → Kafka → Apache Flink → HDFS / MySQL → Apache Spark → FastAPI 大屏** 的端到端实时 + 离线大数据实战项目。支持**实时日榜（每 5 分钟刷新、每日 00:00 自动重置）**、**周/月/年周期排行榜**、**过滤 Bot 机器人双口径切换**、**黑马新星榜（`stars_per_day`）**、**编程语言分布**、**热门 Topic 标签**与 **Flink 链路健康监控**。
 
-![GitHub Pulse 大屏效果预览](docs/assets/dashboard-preview.png)
+![GitHub Pulse 4.0 封面：交互式 3D 点阵地球与实时脉搏计数](docs/assets/dashboard-preview.png)
 
 ---
 
-## 1. 系统架构
+## 1. 4.0 交互叙事大屏与动效亮点
+
+GitHub Pulse 4.0 前端采用 **React 18 + TypeScript + Vite 单文件打包 + Canvas / SVG / ECharts** 手工打造，是一场**可正向探索、也可反向倒放的滚动驱动数据演示**：
+
+- **滚动驱动叙事编排（可倒放转场）**：全页划分为 6 个固定舞台（Pin Stage），所有缩放、淡入与章节切换均与滚动进度连续绑定；反向滚动即可原路倒放，并自动适配 `prefers-reduced-motion` 无障碍减动模式。
+- **实时交互 3D 点阵地球 & 机械里程表计数**：基于 Natural Earth 地理底图的 Canvas 实时点阵地球，支持**鼠标拖拽自由旋转**与暂停控制；核心脉搏计数采用机械翻滚里程表动效（`OdometerNumber` / `RollingNumber`）。
+- **Kafka → Flink 三幕粒子流分流引擎**：随滚动平滑衔接「事件涌入 → Bot 分流闸门 → 五类事件彩色粒子分流」三段粒子动效，一键切换「过滤 Bot」即可实时观察粒子流向与榜单重排。
+- **3D 堆叠发牌热榜 + 专属动态几何雕塑 + 3D 翻面**：支持滚轮、方向键与点击抽牌；每个开源项目按名称哈希生成独一无二的 60fps 旋转 3D 参数化环面结雕塑（前台流畅运行、切至后台自动休眠节能）；点击卡片触发 3D `rotateY` 翻面查看活动构成与 ECharts 动能曲线。
+- **SVG 同心圆语言轨道描边 & 跨模块联动**：进入视口时 6 条同心点阵圆弧错峰描边展开，悬停或点选任意语言即可与右侧「开源新星」迷你折线及底部「热门话题」实时交叉筛选。
+- **动态心电脉搏描迹（ECG PulseTrace）& 时间轴自动回放**：双轴走势图内嵌实时心电脉搏波形，支持一键「时间回放」逐帧演绎全站热度演变，也可鼠标/键盘拖动时间轴或点击关键里程碑瞬时跳转。
+
+### 16:9 全屏章节预览
+
+| 事件流粒子分流引擎（Kafka → Flink 五类事件） | 3D 堆叠发牌热榜 & 动态参数化几何雕塑 |
+| --- | --- |
+| ![事件流粒子分流引擎](docs/assets/preview-flow.png) | ![3D 堆叠发牌热榜正面](docs/assets/preview-ranking-front.png) |
+
+| 3D 卡片翻面：活动构成与 ECharts 动能曲线 | 同心圆语言轨道、开源新星与跨语言联动 |
+| --- | --- |
+| ![3D 卡片翻面背面](docs/assets/preview-ranking-back.png) | ![同心圆语言轨道与开源新星](docs/assets/preview-ecosystem.png) |
+
+**双轴热度走势、心电脉搏描迹（ECG PulseTrace）与时间轴回放：**
+
+![双轴热度走势与时间轴回放](docs/assets/preview-trend.png)
+
+---
+
+## 2. 系统架构
 
 ```text
 GitHub REST API (/events & /search/repositories)
@@ -33,12 +60,12 @@ Apache Kafka 4.x KRaft (github-events / github-hot-repos)
    └── 分支 B：实时日榜 (00:00 重置，每 5 分钟刷新) ──► MySQL 8.4 (13 张 ADS 表)
                                                              │
                                                              ▼
-                                                  [dashboard] (FastAPI + 原生前端)
+                                                  [dashboard] (FastAPI + React 18 / Vite / ECharts 4.0 叙事看板)
 ```
 
 ---
 
-## 2. 三种极速部署方式（按需选择）
+## 3. 三种极速部署方式（按需选择）
 
 ### 方式一：30 秒零依赖预览大屏（`DEMO_MODE`）
 
@@ -94,20 +121,20 @@ GitHub `/events` 是公开事件采样源。采集默认最多读取 3 页并遵
 
 ---
 
-## 3. 目录结构
+## 4. 目录结构
 
 | 目录 | 说明 | 核心技术栈 |
 | --- | --- | --- |
 | `collector/` | GitHub API 增量采集脚本，支持 ETag 缓存、限流保护、Dry-Run | Python 3.12, `uv`, `confluent-kafka`, `httpx` |
 | `flink-job/` | 实时流式清洗、24h 状态去重、脏数据隔离、每 5 分钟日榜与 0 点重置 | Java 17, Flink 2.3.1, Kafka Connector, FileSink |
 | `spark-job/` | 基于 DWD → DWS 日汇总层的周/月/年榜计算，以及 HDFS 小文件无损合并与分层 TTL 生命周期治理 | Java 17, Spark 4.3.0 SQL, Parquet, MySQL JDBC |
-| `dashboard/` | 实时监控大屏后端 API 与前端展示（支持 `DEMO_MODE`） | FastAPI, Uvicorn, PyMySQL, Tailwind CSS |
+| `dashboard/` | 4.0 交互叙事大屏后端 API 与前端展示（支持 `DEMO_MODE` 与离线演示回退） | FastAPI, Uvicorn, PyMySQL, React 18, Vite, ECharts |
 | `deploy/` | Docker Compose 所需的 Dockerfile、MySQL 建表初始化与提交脚本 | Docker, MySQL 8.4, Kafka 4.0 |
 | `docs/` | 集群分布式部署文档与效果预览截图 | Markdown |
 
 ---
 
-## 4. 数据仓库模型（MySQL 13 张核心表）
+## 5. 数据仓库模型（MySQL 13 张核心表）
 
 - **实时层（Flink 每 5 分钟更新，每日 00:00 重置）**：
   - `ads_github_daily_ranking`（支持 `bot_filtered` 含/不含 Bot 双口径）
@@ -122,10 +149,10 @@ GitHub `/events` 是公开事件采样源。采集默认最多读取 3 页并遵
 
 ---
 
-## 5. 大屏前端构建
+## 6. 大屏前端构建
 
 大屏前端（React 18 + Vite + ECharts）源码位于 `dashboard/frontend/`，构建产物单文件交付至 `dashboard/static/index.html`。修改前端后在 `dashboard/frontend` 目录执行 `npm ci && npm run build`，并提交更新后的 `dashboard/static/index.html`。
 
-## 6. 开源协议
+## 7. 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。

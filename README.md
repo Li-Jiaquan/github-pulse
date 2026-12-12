@@ -6,6 +6,8 @@
 ![Apache Spark 4.3.0](https://img.shields.io/badge/Spark-4.3.0-E25A1C.svg)
 ![Kafka 4.x KRaft](https://img.shields.io/badge/Kafka-4.x%20KRaft-231F20.svg)
 
+**简体中文** | [English](README.en.md)
+
 基于 **GitHub REST API → Kafka → Apache Flink → HDFS / MySQL → Apache Spark → FastAPI 大屏** 的端到端实时 + 离线大数据实战项目。支持**实时日榜（每 5 分钟刷新、每日 00:00 自动重置）**、**周/月/年周期排行榜**、**过滤 Bot 机器人双口径切换**、**黑马新星榜（`stars_per_day`）**、**编程语言分布**、**热门 Topic 标签**与 **Flink 链路健康监控**。
 
 ![GitHub Pulse 4.0 封面：交互式 3D 点阵地球与实时脉搏计数](docs/assets/dashboard-preview.png)

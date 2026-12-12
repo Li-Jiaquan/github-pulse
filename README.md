@@ -14,7 +14,7 @@
 
 ## 1. 4.0 交互叙事大屏与动效亮点
 
-GitHub Pulse 4.0 前端采用 **React 18 + TypeScript + Vite 单文件打包 + Canvas / SVG / ECharts** 手工打造，是一场**可正向探索、也可反向倒放的滚动驱动数据演示**：
+GitHub Pulse 4.0 前端采用 **React 18 + TypeScript + Vite 单文件打包 + Canvas / SVG / ECharts** 打造，是一场**可正向探索、也可反向倒放的滚动驱动数据演示**：
 
 - **滚动驱动叙事编排（可倒放转场）**：全页划分为 6 个固定舞台（Pin Stage），所有缩放、淡入与章节切换均与滚动进度连续绑定；反向滚动即可原路倒放，并自动适配 `prefers-reduced-motion` 无障碍减动模式。
 - **实时交互 3D 点阵地球 & 机械里程表计数**：基于 Natural Earth 地理底图的 Canvas 实时点阵地球，支持**鼠标拖拽自由旋转**与暂停控制；核心脉搏计数采用机械翻滚里程表动效（`OdometerNumber` / `RollingNumber`）。

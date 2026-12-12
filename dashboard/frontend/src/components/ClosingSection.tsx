@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { closingGlobe, globe, globeMotion } from '../lib/atlas';
 import type { PulseDataset } from '../data/pulseData';
+import { useLocale } from '../i18n';
 import { Arrow } from './HeaderNav';
 
 export function ClosingSection({ dataset }: { dataset: PulseDataset }) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const canvas = useRef<HTMLCanvasElement>(null);
   const [paused, setPaused] = useState(false);
   useEffect(() => {
@@ -82,13 +85,14 @@ export function ClosingSection({ dataset }: { dataset: PulseDataset }) {
     <div className="wrap">
       <div className="epilogue">
         <div>
-          <h2>下一次脉搏，<br/>由你发起<span>.</span></h2>
-          <a href="#overview" className="return-home"><i><Arrow up /></i>回到开头</a>
+          <h2>{isEn ? <>The next pulse,<br/>starts with you</> : <>下一次脉搏，<br/>由你发起</>}<span>.</span></h2>
+          <a href="#overview" className="return-home"><i><Arrow up /></i>{isEn ? 'Back to top' : '回到开头'}</a>
         </div>
         <figure className="closing-orbit">
           <canvas ref={canvas} aria-hidden="true" data-paused={paused ? '' : undefined} />
           <button type="button" className="closing-spin" aria-pressed={paused}
-            title={paused ? '继续地球自转' : '暂停地球自转'} aria-label={paused ? '继续地球自转' : '暂停地球自转'}
+            title={paused ? (isEn ? 'Resume globe rotation' : '继续地球自转') : (isEn ? 'Pause globe rotation' : '暂停地球自转')}
+            aria-label={paused ? (isEn ? 'Resume globe rotation' : '继续地球自转') : (isEn ? 'Pause globe rotation' : '暂停地球自转')}
             onClick={() => setPaused(value => !value)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d={paused ? 'M4 2l10 6-10 6z' : 'M3 2h3v12H3zM10 2h3v12h-3z'} /></svg>
           </button>
@@ -98,10 +102,10 @@ export function ClosingSection({ dataset }: { dataset: PulseDataset }) {
         <b>GitHub Pulse<span>.</span></b>
         <span>
           {dataset.sourceMode === 'live'
-            ? `实时链路 · ${dataset.pipelineSummary || 'Flink + Spark + MySQL'}`
-            : '演示数据模式 · 地球连线为示意图'}
+            ? `${isEn ? 'Live Pipeline' : '实时链路'} · ${dataset.pipelineSummary || 'Flink + Spark + MySQL'}`
+            : (isEn ? 'Demo Mode · Arcs are illustrative' : '演示数据模式 · 地球连线为示意图')}
         </span>
-        <span>底图来自 Natural Earth</span>
+        <span>{isEn ? 'Map data: Natural Earth' : '底图来自 Natural Earth'}</span>
       </div>
     </div>
   </footer>;

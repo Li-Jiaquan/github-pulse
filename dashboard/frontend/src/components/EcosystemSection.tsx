@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { PulseDataset, LanguageItem } from '../data/pulseData';
+import { useLocale } from '../i18n';
 import { useRevealed } from '../hooks/useRevealed';
 import { SWISS_TOOLTIP_BASE, type EChartsCoreOption } from '../lib/echarts';
 import { EChartBox } from './EChartBox';
@@ -22,13 +23,14 @@ function arc(radius: number, degrees = sweep) {
 interface OrbitProps {
   languages: LanguageItem[];
   mode: Metric;
+  metricLabel: string;
   active: LanguageItem;
   selected: string | null;
   preview: (name: string | null) => void;
   toggle: (name: string) => void;
 }
 
-function LanguageOrbit({ languages, active, selected, mode, preview, toggle }: OrbitProps) {
+function LanguageOrbit({ languages, active, selected, mode, metricLabel, preview, toggle }: OrbitProps) {
   const uid = useId().replace(/:/g, '');
   const { ref, revealed } = useRevealed<HTMLDivElement>();
 
@@ -67,12 +69,12 @@ function LanguageOrbit({ languages, active, selected, mode, preview, toggle }: O
     <div className="orbit-center">
       <b>{active.language}</b>
       <strong className={active[mode] > 999999 ? 'long' : ''}>{format(active[mode])}</strong>
-      <span>{metrics[mode]}</span>
+      <span>{metricLabel}</span>
     </div>
   </div>;
 }
 
-function RisingSparkline({ values }: { values: number[] }) {
+function RisingSparkline({ values, todayLabel }: { values: number[]; todayLabel: string }) {
   const option = useMemo<EChartsCoreOption>(() => ({
     animation: false,
     grid: { left: 4, right: 5, top: 6, bottom: 3 },
@@ -82,24 +84,26 @@ function RisingSparkline({ values }: { values: number[] }) {
       formatter: (params: { name: string; value: number }[]) => params[0].name + ' +' + params[0].value,
     },
     xAxis: { type: 'category', show: false, boundaryGap: false,
-      data: values.map((_, i) => i === values.length - 1 ? '当日' : 'D-' + (values.length - 1 - i)) },
+      data: values.map((_, i) => i === values.length - 1 ? todayLabel : 'D-' + (values.length - 1 - i)) },
     yAxis: { type: 'value', show: false, scale: true },
     series: [{
       type: 'line',
       data: values.map((value, i) => ({ value, symbolSize: i === values.length - 1 ? 6 : 0 })),
       symbol: 'circle', lineStyle: { color: '#181b19', width: 1.65 }, itemStyle: { color: '#f14b1d' },
     }],
-  }), [values]);
+  }), [values, todayLabel]);
   return <EChartBox option={option} className="rise-line" />;
 }
 
 export function EcosystemSection({ dataset }: { dataset: PulseDataset }) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const [mode, setMode] = useState<Metric>('stars');
   const [selected, select] = useState<string | null>(null);
   const [hovered, preview] = useState<string | null>(null);
   const metricLabels: Record<Metric, string> = {
-    stars: dataset.languageMetricLabel ?? metrics.stars,
-    repos: metrics.repos,
+    stars: dataset.languageMetricLabel ?? (isEn ? 'Star Growth' : metrics.stars),
+    repos: isEn ? 'Active Repos' : metrics.repos,
   };
   const sorted = useMemo(() => [...dataset.languages].sort((a, b) => b[mode] - a[mode]), [dataset.languages, mode]);
   const active = sorted.find(item => item.language === (hovered ?? selected)) ?? sorted[0];
@@ -110,22 +114,24 @@ export function EcosystemSection({ dataset }: { dataset: PulseDataset }) {
 
   return <section className="ecosystem wrap" aria-labelledby="eco-heading">
     <div className="story-heading">
-      <h2 id="eco-heading">技术风向<span>.</span></h2>
-      <div className="metric-tabs" role="group" aria-label="语言排名指标">
+      <h2 id="eco-heading">{isEn ? 'Tech Ecosystem' : '技术风向'}<span>.</span></h2>
+      <div className="metric-tabs" role="group" aria-label={isEn ? 'Language ranking metric' : '语言排名指标'}>
         {(['stars', 'repos'] as const).map(key => <button type="button" key={key} aria-pressed={mode === key}
           onClick={() => setMode(key)}>{metricLabels[key]}</button>)}
       </div>
     </div>
     <div className="eco-grid">
       <div className="language-comparison">
-        {active && <LanguageOrbit languages={sorted} active={active} selected={selected} mode={mode} preview={preview} toggle={toggle} />}
+        {active && <LanguageOrbit languages={sorted} active={active} selected={selected} mode={mode} metricLabel={metricLabels[mode]} preview={preview} toggle={toggle} />}
         <div className="language-key">
           <div className="eco-heading">
-            <h3>编程语言</h3>
-            {selected ? <button onClick={() => { select(null); preview(null); }}>清除筛选 ×</button> : <span>点选筛选</span>}
+            <h3>{isEn ? 'Languages' : '编程语言'}</h3>
+            {selected
+              ? <button type="button" onClick={() => { select(null); preview(null); }}>{isEn ? 'Clear ×' : '清除筛选 ×'}</button>
+              : <span>{isEn ? 'Click to filter' : '点选筛选'}</span>}
           </div>
           {sorted.map((item, i) =>
-            <button className={'language' + (item === active ? ' picked' : '')} key={item.language}
+            <button type="button" className={'language' + (item === active ? ' picked' : '')} key={item.language}
               aria-pressed={item.language === selected} onClick={() => toggle(item.language)}
               onPointerEnter={e => { if (e.pointerType === 'mouse') preview(item.language); }}
               onPointerLeave={() => preview(null)} onFocus={e => { if (e.target.matches(':focus-visible')) preview(item.language); }}
@@ -136,7 +142,7 @@ export function EcosystemSection({ dataset }: { dataset: PulseDataset }) {
       </div>
       <div className="rising-list" aria-live="polite">
         <div className="eco-heading">
-          <h3>{selected && <em>{selected} </em>}开源新星</h3><span>日均新增 Star</span>
+          <h3>{selected && <em>{selected} </em>}{isEn ? 'Rising Stars' : '开源新星'}</h3><span>{isEn ? 'Stars / Day' : '日均新增 Star'}</span>
         </div>
         {rising.map(repo => {
           const [owner, project] = repo.name.split('/');
@@ -145,22 +151,22 @@ export function EcosystemSection({ dataset }: { dataset: PulseDataset }) {
               <a href={repo.url} target="_blank" rel="noopener noreferrer"><span>{owner}/</span>{project}</a>
               <small>{repo.language} · Fork / Star {repo.forkStarRatio.toFixed(2)}</small>
             </div>
-            <RisingSparkline values={repo.sparkline} />
+            <RisingSparkline values={repo.sparkline} todayLabel={isEn ? 'Today' : '当日'} />
             <strong>+{format(repo.starsPerDay)}</strong>
           </div>;
         })}
-        {!rising.length && <p className="empty">新星榜前五名中暂无 {selected} 项目。</p>}
+        {!rising.length && <p className="empty">{isEn ? `No ${selected} repositories in the top 5 rising stars.` : `新星榜前五名中暂无 ${selected} 项目。`}</p>}
         {selected && related.length > 0 && <div className="related">
-          <h4>热榜中的 {selected} 项目</h4>
+          <h4>{isEn ? `${selected} in Leaderboard` : `热榜中的 ${selected} 项目`}</h4>
           {related.map(repo => <a key={repo.id} href={repo.url} target="_blank" rel="noopener noreferrer">
-            {repo.name}<span>第 {repo.rank} 名</span>
+            {repo.name}<span>{isEn ? `#${repo.rank}` : `第 ${repo.rank} 名`}</span>
           </a>)}
         </div>}
-        {selected && <button className="all-languages" onClick={() => select(null)}>查看全部语言</button>}
+        {selected && <button type="button" className="all-languages" onClick={() => select(null)}>{isEn ? 'View all languages' : '查看全部语言'}</button>}
       </div>
     </div>
     <div className="topics">
-      <h3>热门话题</h3>
+      <h3>{isEn ? 'Hot Topics' : '热门话题'}</h3>
       <ul>{topics.map(topic => <li key={topic.tag}><span>#</span>{topic.tag} <b>{topic.count}</b></li>)}</ul>
     </div>
   </section>;

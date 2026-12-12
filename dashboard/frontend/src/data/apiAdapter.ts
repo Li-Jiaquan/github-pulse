@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n';
 import type {
   DataSourceMode,
   EventCategoryItem,
@@ -91,16 +92,27 @@ export interface ApiDashboardResponse {
   };
 }
 
-const PERIOD_TEXT: Record<PeriodKey, { periodLabel: string; leaderboardTitle: string; trendTitle: string }> = {
-  daily: { periodLabel: '日榜', leaderboardTitle: '单日开源热榜', trendTitle: '单日热度走势' },
-  weekly: { periodLabel: '周榜', leaderboardTitle: '每周开源热榜', trendTitle: '每周热度走势' },
-  monthly: { periodLabel: '月榜', leaderboardTitle: '月度开源热榜', trendTitle: '月度热度走势' },
-  yearly: { periodLabel: '年榜', leaderboardTitle: '年度开源热榜', trendTitle: '年度热度走势' },
+const PERIOD_TEXT: Record<
+  Locale,
+  Record<PeriodKey, { periodLabel: string; leaderboardTitle: string; trendTitle: string }>
+> = {
+  zh: {
+    daily: { periodLabel: '日榜', leaderboardTitle: '单日开源热榜', trendTitle: '单日热度走势' },
+    weekly: { periodLabel: '周榜', leaderboardTitle: '每周开源热榜', trendTitle: '每周热度走势' },
+    monthly: { periodLabel: '月榜', leaderboardTitle: '月度开源热榜', trendTitle: '月度热度走势' },
+    yearly: { periodLabel: '年榜', leaderboardTitle: '年度开源热榜', trendTitle: '年度热度走势' },
+  },
+  en: {
+    daily: { periodLabel: 'Daily', leaderboardTitle: 'Daily Leaderboard', trendTitle: 'Daily Momentum' },
+    weekly: { periodLabel: 'Weekly', leaderboardTitle: 'Weekly Leaderboard', trendTitle: 'Weekly Momentum' },
+    monthly: { periodLabel: 'Monthly', leaderboardTitle: 'Monthly Leaderboard', trendTitle: 'Monthly Momentum' },
+    yearly: { periodLabel: 'Yearly', leaderboardTitle: 'Yearly Leaderboard', trendTitle: 'Yearly Momentum' },
+  },
 };
 
-function formatDateTag(periodKey: string | undefined, period: PeriodKey): string {
+function formatDateTag(periodKey: string | undefined, period: PeriodKey, locale: Locale): string {
   if (!periodKey || periodKey === '-') {
-    return PERIOD_TEXT[period].periodLabel;
+    return PERIOD_TEXT[locale][period].periodLabel;
   }
   if (/^\d{4}-W\d{2}$/i.test(periodKey)) {
     return periodKey.replace('-', ' · ');
@@ -153,16 +165,20 @@ function resampleTrend(
   overviewEvents: number,
   overviewHeat: number,
   botFiltered: boolean,
+  locale: Locale,
 ): TrendPoint[] {
+  const isEn = locale === 'en';
   if (!raw.length) {
     return [
       {
-        time: period === 'daily' ? '当前' : PERIOD_TEXT[period].periodLabel,
+        time: period === 'daily' ? (isEn ? 'Now' : '当前') : PERIOD_TEXT[locale][period].periodLabel,
         heatScore: Math.max(1, Math.round(overviewHeat)),
         eventVolume: Math.max(0, Math.round(overviewEvents)),
         topRepo,
-        milestoneTitle: '当前统计快照',
-        milestoneNote: '等待更多时间窗口数据写入后自动生成完整曲线',
+        milestoneTitle: isEn ? 'Current Snapshot' : '当前统计快照',
+        milestoneNote: isEn
+          ? 'Waiting for additional time buckets to build the full curve'
+          : '等待更多时间窗口数据写入后自动生成完整曲线',
       },
     ];
   }
@@ -209,17 +225,25 @@ function resampleTrend(
     let milestoneTitle: string | undefined;
     let milestoneNote: string | undefined;
     if (i === 0) {
-      milestoneTitle = `${b.time} 周期起点`;
-      milestoneNote = `区间事件 ${b.eventVolume.toLocaleString('en-US')} 条，累计热度 ${b.heatScore.toLocaleString('en-US')}`;
+      milestoneTitle = isEn ? `${b.time} Start` : `${b.time} 周期起点`;
+      milestoneNote = isEn
+        ? `${b.eventVolume.toLocaleString('en-US')} events · cumulative heat ${b.heatScore.toLocaleString('en-US')}`
+        : `区间事件 ${b.eventVolume.toLocaleString('en-US')} 条，累计热度 ${b.heatScore.toLocaleString('en-US')}`;
     } else if (i === peakIdx && peakIdx !== lastIdx) {
-      milestoneTitle = `${b.time} 活跃峰值`;
-      milestoneNote = `本周期最高区间事件量（${b.eventVolume.toLocaleString('en-US')} 条）`;
+      milestoneTitle = isEn ? `${b.time} Peak` : `${b.time} 活跃峰值`;
+      milestoneNote = isEn
+        ? `Highest interval volume (${b.eventVolume.toLocaleString('en-US')} events)`
+        : `本周期最高区间事件量（${b.eventVolume.toLocaleString('en-US')} 条）`;
     } else if (i === midIdx && midIdx !== peakIdx) {
-      milestoneTitle = `${b.time} 中段态势`;
-      milestoneNote = `累计热度推进至 ${b.heatScore.toLocaleString('en-US')}`;
+      milestoneTitle = isEn ? `${b.time} Midpoint` : `${b.time} 中段态势`;
+      milestoneNote = isEn
+        ? `Cumulative heat reached ${b.heatScore.toLocaleString('en-US')}`
+        : `累计热度推进至 ${b.heatScore.toLocaleString('en-US')}`;
     } else if (i === lastIdx) {
-      milestoneTitle = `${b.time} 最新窗口`;
-      milestoneNote = `领涨项目 ${topRepo}，当前累计热度 ${b.heatScore.toLocaleString('en-US')}`;
+      milestoneTitle = isEn ? `${b.time} Latest` : `${b.time} 最新窗口`;
+      milestoneNote = isEn
+        ? `Leading repo ${topRepo} · cumulative heat ${b.heatScore.toLocaleString('en-US')}`
+        : `领涨项目 ${topRepo}，当前累计热度 ${b.heatScore.toLocaleString('en-US')}`;
     }
     return {
       time: b.time,
@@ -236,13 +260,15 @@ export function adaptApiDashboard(
   api: ApiDashboardResponse,
   fallbackPeriod: PeriodKey,
   fallbackFiltered: boolean,
+  locale: Locale = 'zh',
 ): PulseDataset {
+  const isEn = locale === 'en';
   const period = (['daily', 'weekly', 'monthly', 'yearly'].includes(String(api.meta?.period))
     ? api.meta!.period
     : fallbackPeriod) as PeriodKey;
   const botFiltered = api.meta?.bot_filtered ?? fallbackFiltered;
   const sourceMode: DataSourceMode = api.meta?.demo_mode ? 'demo' : 'live';
-  const text = PERIOD_TEXT[period];
+  const text = PERIOD_TEXT[locale][period];
 
   const ov = api.overview ?? {};
   const humanEvents = Math.max(0, Math.round(Number(ov.human_events ?? 0)));
@@ -255,11 +281,11 @@ export function adaptApiDashboard(
   const starForkTotal = Math.max(0, Math.round(Number(ov.star_events ?? 0) + Number(ov.fork_events ?? 0)));
 
   const rawCats = [
-    { id: 'engagement', name: '互动', sublabel: 'Star / Watch / Fork', count: Number(ov.engagement_events ?? 0), color: '#fb6a39' },
-    { id: 'code', name: '代码', sublabel: botFiltered ? 'Push / Commit' : 'Push / Commit (+CI)', count: Number(ov.code_events ?? 0), color: '#b9d9ff' },
-    { id: 'collab', name: '协作', sublabel: botFiltered ? 'PR / Issue / Review' : 'PR / Issue / Bot', count: Number(ov.collaboration_events ?? 0), color: '#8cd5ae' },
-    { id: 'release', name: '发布', sublabel: 'Release / Tag', count: Number(ov.release_events ?? 0), color: '#f6ca71' },
-    { id: 'other', name: '其他', sublabel: 'Wiki / Member', count: Number(ov.other_events ?? 0), color: '#d8c8fa' },
+    { id: 'engagement', name: isEn ? 'Engage' : '互动', sublabel: 'Star / Watch / Fork', count: Number(ov.engagement_events ?? 0), color: '#fb6a39' },
+    { id: 'code', name: isEn ? 'Code' : '代码', sublabel: botFiltered ? 'Push / Commit' : 'Push / Commit (+CI)', count: Number(ov.code_events ?? 0), color: '#b9d9ff' },
+    { id: 'collab', name: isEn ? 'Collab' : '协作', sublabel: botFiltered ? 'PR / Issue / Review' : 'PR / Issue / Bot', count: Number(ov.collaboration_events ?? 0), color: '#8cd5ae' },
+    { id: 'release', name: isEn ? 'Release' : '发布', sublabel: 'Release / Tag', count: Number(ov.release_events ?? 0), color: '#f6ca71' },
+    { id: 'other', name: isEn ? 'Other' : '其他', sublabel: 'Wiki / Member', count: Number(ov.other_events ?? 0), color: '#d8c8fa' },
   ];
   const catSum = rawCats.reduce((sum, c) => sum + Math.max(0, c.count), 0);
   const defaultPcts = [34, 29, 24, 8, 5];
@@ -291,7 +317,9 @@ export function adaptApiDashboard(
     const language = String(item.language || 'Unknown');
     const summary =
       (item.description && item.description.trim()) ||
-      `${language} 开源项目 · 累计 ${Number(item.total_events ?? 0).toLocaleString('en-US')} 次公开协作事件`;
+      (isEn
+        ? `${language} repository · ${Number(item.total_events ?? 0).toLocaleString('en-US')} public events`
+        : `${language} 开源项目 · 累计 ${Number(item.total_events ?? 0).toLocaleString('en-US')} 次公开协作事件`);
     return {
       id: name,
       rank,
@@ -338,7 +366,7 @@ export function adaptApiDashboard(
   }));
 
   const topRepo = ranking[0]?.name || 'GitHub Global';
-  const trend = resampleTrend(rawTrend, topRepo, period, displayedEvents, totalHeatScore, botFiltered);
+  const trend = resampleTrend(rawTrend, topRepo, period, displayedEvents, totalHeatScore, botFiltered, locale);
 
   const flink = api.pipeline?.flink;
   const pipelineSummary = flink
@@ -350,10 +378,10 @@ export function adaptApiDashboard(
     botFiltered,
     sourceMode,
     updatedAt: api.meta?.updated_at || '',
-    languageMetricLabel: period === 'daily' ? 'Star 总量' : '综合热度',
+    languageMetricLabel: period === 'daily' ? (isEn ? 'Total Stars' : 'Star 总量') : (isEn ? 'Heat Score' : '综合热度'),
     pipelineSummary,
     meta: {
-      dateTag: formatDateTag(api.meta?.period_key, period),
+      dateTag: formatDateTag(api.meta?.period_key, period, locale),
       periodLabel: text.periodLabel,
       leaderboardTitle: text.leaderboardTitle,
       trendTitle: text.trendTitle,

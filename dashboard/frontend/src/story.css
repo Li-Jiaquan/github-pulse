@@ -48,6 +48,26 @@ nav a[aria-current]::after { content: ''; position: absolute; bottom: -1px; widt
 .filter i::after { content:''; display: block; width: 14px; aspect-ratio: 1; border-radius: 50%; background: white; transition: transform .2s; }
 .filter[aria-checked=true] i { background: var(--ink); }
 .filter[aria-checked=true] i::after { transform: translateX(14px); }
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 2px 4px 14px;
+  border-left: 1px solid var(--line);
+  font: 600 13px var(--mono);
+  color: var(--muted);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.lang-switch span.active {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.lang-switch:hover { color: var(--ink); }
 .menu { display: none; }
 .journey { height: calc(var(--viewport) + var(--journey)); position: relative; }
 .stage { height: var(--viewport); position: sticky; top: var(--mast); overflow: clip; isolation: isolate; }

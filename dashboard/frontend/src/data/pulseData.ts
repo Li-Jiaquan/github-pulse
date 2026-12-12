@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n';
+
 export type PeriodKey = 'daily' | 'weekly' | 'monthly' | 'yearly';
 export type DataSourceMode = 'live' | 'demo' | 'fallback';
 
@@ -105,6 +107,7 @@ interface BaseRepoSeed {
   yearlyFactor: number;
   sparkline: number[];
   summary: string;
+  summaryEn: string;
 }
 
 const REPO_SEEDS: BaseRepoSeed[] = [
@@ -122,6 +125,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 168.0,
     sparkline: [32, 38, 45, 52, 60, 68, 72, 81, 86, 92, 96, 100],
     summary: '开源推理大模型权重与评估基准持续引发社区复现热潮',
+    summaryEn: 'Open reasoning model weights and benchmarks driving intense community replication',
   },
   {
     id: 'apache-flink',
@@ -137,6 +141,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 175.0,
     sparkline: [44, 48, 51, 56, 62, 60, 67, 73, 78, 82, 84, 86],
     summary: 'Flink 2.3 流批一体状态后端与 Checkpointing 优化讨论活跃',
+    summaryEn: 'Active discussions on Flink 2.3 unified stream-batch state backends and checkpointing',
   },
   {
     id: 'astral-uv',
@@ -152,6 +157,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 184.0,
     sparkline: [28, 34, 39, 44, 52, 58, 63, 66, 72, 76, 80, 84],
     summary: '极速 Python 包管理与虚拟环境工具，持续替代传统 pip 工作流',
+    summaryEn: 'Ultra-fast Python package and environment manager replacing legacy pip workflows',
   },
   {
     id: 'vercel-nextjs',
@@ -167,6 +173,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 196.0,
     sparkline: [48, 50, 54, 58, 61, 65, 63, 68, 71, 74, 75, 78],
     summary: '全栈 React 框架，Canary 构建与自动化依赖更新 PR 密集',
+    summaryEn: 'Full-stack React framework with dense canary builds and automated dependency PRs',
   },
   {
     id: 'ollama',
@@ -182,6 +189,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 190.0,
     sparkline: [30, 35, 42, 46, 51, 55, 59, 64, 67, 70, 73, 76],
     summary: '本地大语言模型运行引擎，新增多模态与量化模型支持',
+    summaryEn: 'Local LLM runtime expanding multimodal and quantized model support',
   },
   {
     id: 'rust-lang',
@@ -197,6 +205,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 188.0,
     sparkline: [52, 55, 58, 56, 60, 64, 63, 66, 68, 70, 72, 74],
     summary: 'Rust 编译器主仓，bors/CI 合并队列在未过滤 Bot 时占比显著',
+    summaryEn: 'Rust compiler repo where bors/CI merge queues surge when bot activity is included',
   },
   {
     id: 'langgraph',
@@ -212,6 +221,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 152.0,
     sparkline: [22, 26, 31, 37, 42, 46, 51, 54, 58, 62, 64, 67],
     summary: '有状态多智能体编排图框架，Agent 工作流模板下载攀升',
+    summaryEn: 'Stateful multi-agent orchestration framework seeing rising workflow adoption',
   },
   {
     id: 'vllm',
@@ -227,6 +237,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 171.0,
     sparkline: [35, 38, 42, 44, 48, 51, 55, 57, 60, 62, 64, 66],
     summary: '高吞吐 LLM 推理服务引擎，PagedAttention 与多卡调度提交频繁',
+    summaryEn: 'High-throughput LLM serving engine with rapid PagedAttention and multi-GPU commits',
   },
   {
     id: 'zed-editor',
@@ -242,6 +253,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 149.0,
     sparkline: [24, 29, 32, 35, 39, 43, 45, 48, 51, 54, 57, 60],
     summary: 'GPU 加速多人协作代码编辑器，原生 AI 辅助能力持续迭代',
+    summaryEn: 'GPU-accelerated collaborative code editor iterating rapidly on native AI workflows',
   },
   {
     id: 'mcp-servers',
@@ -257,6 +269,7 @@ const REPO_SEEDS: BaseRepoSeed[] = [
     yearlyFactor: 144.0,
     sparkline: [18, 22, 27, 34, 41, 47, 52, 58, 64, 71, 77, 82],
     summary: 'MCP 官方工具服务器参考实现集合，生态接入贡献增速领先',
+    summaryEn: 'Reference Model Context Protocol servers leading ecosystem contribution velocity',
   },
 ];
 
@@ -340,8 +353,70 @@ const PERIOD_CONFIG: Record<
   },
 };
 
-export function buildPulseDataset(period: PeriodKey, botFiltered: boolean): PulseDataset {
+const PERIOD_EN: Record<
+  PeriodKey,
+  {
+    periodLabel: string;
+    leaderboardTitle: string;
+    trendTitle: string;
+    xTimes: string[];
+    milestones: Record<number, { title: string; note: string }>;
+  }
+> = {
+  daily: {
+    periodLabel: 'Daily',
+    leaderboardTitle: 'Daily Leaderboard',
+    trendTitle: 'Daily Momentum',
+    xTimes: ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '21:30', '22:45'],
+    milestones: {
+      0: { title: '00:00 First Window', note: 'Flink daily window resets as APAC night commits begin' },
+      4: { title: '08:00 APAC Morning', note: 'East Asia developers come online; Python & Rust activity climbs' },
+      8: { title: '16:00 Cross-Region Peak', note: 'Europe & US East overlap, driving a surge in PR density' },
+      12: { title: '22:45 Closing Surge', note: 'DeepSeek-R1 and MCP push platform heat to the intraday high' },
+    },
+  },
+  weekly: {
+    periodLabel: 'Weekly',
+    leaderboardTitle: 'Weekly Leaderboard',
+    trendTitle: 'Weekly Momentum',
+    xTimes: ['Mon 00', 'Mon 12', 'Tue 00', 'Tue 12', 'Wed 00', 'Wed 12', 'Thu 00', 'Thu 12', 'Fri 00', 'Fri 12', 'Sat 12', 'Sun 00', 'Sun 22'],
+    milestones: {
+      0: { title: 'Mon Kickoff', note: 'Workweek open-source collaboration and releases resume' },
+      4: { title: 'Wed Release Day', note: 'Major frameworks ship minor releases with concentrated stars' },
+      8: { title: 'Fri Sprint', note: 'CI merges and release tags hit the weekly peak' },
+      12: { title: 'Sun Wrap-Up', note: 'Indie and breakout repositories continue gaining traction' },
+    },
+  },
+  monthly: {
+    periodLabel: 'Monthly',
+    leaderboardTitle: 'Monthly Leaderboard',
+    trendTitle: 'Monthly Momentum',
+    xTimes: ['D01', 'D03', 'D06', 'D09', 'D12', 'D15', 'D18', 'D20', 'D22', 'D24', 'D26', 'D28', 'D31'],
+    milestones: {
+      0: { title: 'Month Baseline', note: 'Monthly window opens with AI agent toolchains leading' },
+      4: { title: 'Mid-Month Jump', note: 'Inference engines and editors ship major updates' },
+      8: { title: 'Ecosystem Wave', note: 'MCP and Rust toolchains form a cross-repo activity crest' },
+      12: { title: 'Month-End High', note: 'Cumulative interactions and active repos hit monthly records' },
+    },
+  },
+  yearly: {
+    periodLabel: 'Yearly',
+    leaderboardTitle: 'Yearly Leaderboard',
+    trendTitle: 'Yearly Momentum',
+    xTimes: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec 1', 'Dec 31'],
+    milestones: {
+      0: { title: 'Q1 Launch', note: 'Open infrastructure and local LLM momentum accelerates' },
+      4: { title: 'Q2 Scale-Up', note: 'Rust tooling and full-stack contributors double in scale' },
+      8: { title: 'Q3 Breakout', note: 'Agent orchestration and open protocols dominate the year' },
+      12: { title: 'Q4 Peak', note: 'Foundation models and developer tools surge into year-end' },
+    },
+  },
+};
+
+export function buildPulseDataset(period: PeriodKey, botFiltered: boolean, locale: Locale = 'zh'): PulseDataset {
   const cfg = PERIOD_CONFIG[period];
+  const enCfg = PERIOD_EN[period];
+  const isEn = locale === 'en';
   const scale = cfg.scale;
 
   const humanEvents = Math.round(1_110_171 * scale);
@@ -401,24 +476,24 @@ export function buildPulseDataset(period: PeriodKey, botFiltered: boolean): Puls
     prCount: item.prCount,
     pushCount: item.pushCount,
     sparkline: item.seed.sparkline,
-    summary: item.seed.summary,
+    summary: isEn ? item.seed.summaryEn : item.seed.summary,
   }));
 
   // 5 Categories (Bot-unfiltered increases Code/Push & Collaboration CI)
   const catWeights = botFiltered
     ? [
-        { id: 'engagement', name: '互动', sublabel: 'Star / Watch / Fork', pct: 34, color: '#fb6a39' },
-        { id: 'code', name: '代码', sublabel: 'Push / Commit', pct: 29, color: '#b9d9ff' },
-        { id: 'collab', name: '协作', sublabel: 'PR / Issue / Review', pct: 24, color: '#8cd5ae' },
-        { id: 'release', name: '发布', sublabel: 'Release / Tag', pct: 8, color: '#f6ca71' },
-        { id: 'other', name: '其他', sublabel: 'Wiki / Member', pct: 5, color: '#d8c8fa' },
+        { id: 'engagement', name: isEn ? 'Engage' : '互动', sublabel: 'Star / Watch / Fork', pct: 34, color: '#fb6a39' },
+        { id: 'code', name: isEn ? 'Code' : '代码', sublabel: 'Push / Commit', pct: 29, color: '#b9d9ff' },
+        { id: 'collab', name: isEn ? 'Collab' : '协作', sublabel: 'PR / Issue / Review', pct: 24, color: '#8cd5ae' },
+        { id: 'release', name: isEn ? 'Release' : '发布', sublabel: 'Release / Tag', pct: 8, color: '#f6ca71' },
+        { id: 'other', name: isEn ? 'Other' : '其他', sublabel: 'Wiki / Member', pct: 5, color: '#d8c8fa' },
       ]
     : [
-        { id: 'engagement', name: '互动', sublabel: 'Star / Watch / Fork', pct: 28, color: '#fb6a39' },
-        { id: 'code', name: '代码', sublabel: 'Push / Commit (+CI)', pct: 36, color: '#b9d9ff' },
-        { id: 'collab', name: '协作', sublabel: 'PR / Issue / Bot', pct: 25, color: '#8cd5ae' },
-        { id: 'release', name: '发布', sublabel: 'Release / Tag', pct: 7, color: '#f6ca71' },
-        { id: 'other', name: '其他', sublabel: 'Wiki / Member', pct: 4, color: '#d8c8fa' },
+        { id: 'engagement', name: isEn ? 'Engage' : '互动', sublabel: 'Star / Watch / Fork', pct: 28, color: '#fb6a39' },
+        { id: 'code', name: isEn ? 'Code' : '代码', sublabel: 'Push / Commit (+CI)', pct: 36, color: '#b9d9ff' },
+        { id: 'collab', name: isEn ? 'Collab' : '协作', sublabel: 'PR / Issue / Bot', pct: 25, color: '#8cd5ae' },
+        { id: 'release', name: isEn ? 'Release' : '发布', sublabel: 'Release / Tag', pct: 7, color: '#f6ca71' },
+        { id: 'other', name: isEn ? 'Other' : '其他', sublabel: 'Wiki / Member', pct: 4, color: '#d8c8fa' },
       ];
 
   const categories: EventCategoryItem[] = catWeights.map((c) => ({
@@ -548,8 +623,10 @@ export function buildPulseDataset(period: PeriodKey, botFiltered: boolean): Puls
     'deepseek-ai/DeepSeek-R1',
   ];
 
-  const trend: TrendPoint[] = cfg.xTimes.map((time, idx) => {
-    const m = cfg.milestones[idx];
+  const xTimes = isEn ? enCfg.xTimes : cfg.xTimes;
+  const milestones = isEn ? enCfg.milestones : cfg.milestones;
+  const trend: TrendPoint[] = xTimes.map((time, idx) => {
+    const m = milestones[idx];
     return {
       time,
       heatScore: Math.round((totalHeatScore * heatCurveBase[idx]) / 100),
@@ -565,9 +642,9 @@ export function buildPulseDataset(period: PeriodKey, botFiltered: boolean): Puls
     botFiltered,
     meta: {
       dateTag: cfg.dateTag,
-      periodLabel: cfg.periodLabel,
-      leaderboardTitle: cfg.leaderboardTitle,
-      trendTitle: cfg.trendTitle,
+      periodLabel: isEn ? enCfg.periodLabel : cfg.periodLabel,
+      leaderboardTitle: isEn ? enCfg.leaderboardTitle : cfg.leaderboardTitle,
+      trendTitle: isEn ? enCfg.trendTitle : cfg.trendTitle,
     },
     overview: {
       totalEvents: displayedEvents,

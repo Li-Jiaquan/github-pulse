@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { PulseDataset, TrendPoint } from '../data/pulseData';
+import { useLocale } from '../i18n';
 import { useRevealed } from '../hooks/useRevealed';
 import { PulseTrace } from './PulseTrace';
 
@@ -14,19 +15,22 @@ function ceiling(value: number) {
   const unit = Math.pow(10, Math.floor(Math.log10(value)) - 1);
   return Math.max(4, Math.ceil(value / (unit * 4)) * (unit * 4));
 }
-const describe = (point: TrendPoint) =>
-  point.time + '，领涨项目 ' + point.topRepo + '，累计热度 ' + format(point.heatScore) +
-  '，区间事件 ' + format(point.eventVolume) + ' 条';
+const describe = (point: TrendPoint, isEn: boolean) =>
+  isEn
+    ? `${point.time}, top repo ${point.topRepo}, cumulative heat ${format(point.heatScore)}, interval events ${format(point.eventVolume)}`
+    : point.time + '，领涨项目 ' + point.topRepo + '，累计热度 ' + format(point.heatScore) +
+      '，区间事件 ' + format(point.eventVolume) + ' 条';
 
 interface PlotProps {
   data: TrendPoint[];
   index: number;
   playing: boolean;
   paused: boolean;
+  isEn: boolean;
   seek: (index: number) => void;
 }
 
-function HistoryPlot({ data, index, playing, seek, paused }: PlotProps) {
+function HistoryPlot({ data, index, playing, seek, paused, isEn }: PlotProps) {
   const { ref, revealed } = useRevealed<HTMLDivElement>();
   const last = data.length - 1;
   const topHeat = ceiling(Math.max(...data.map(point => point.heatScore)));
@@ -51,8 +55,8 @@ function HistoryPlot({ data, index, playing, seek, paused }: PlotProps) {
   }
 
   return <div className={'history-plot' + (revealed ? ' revealed' : '') + (playing ? ' running' : '')}
-    ref={ref} data-paused={paused ? '' : undefined} role="slider" tabIndex={0} aria-label="查看不同时间的热度和事件量"
-    aria-valuetext={describe(data[index])} aria-valuemin={0} aria-valuemax={last} aria-valuenow={index}
+    ref={ref} data-paused={paused ? '' : undefined} role="slider" tabIndex={0} aria-label={isEn ? 'Inspect heat and event volume across time' : '查看不同时间的热度和事件量'}
+    aria-valuetext={describe(data[index], isEn)} aria-valuemin={0} aria-valuemax={last} aria-valuenow={index}
     onKeyDown={handleKeys} onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0) return;
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -89,6 +93,8 @@ function HistoryPlot({ data, index, playing, seek, paused }: PlotProps) {
 type Mode = 'idle' | 'playing' | 'paused';
 
 export function MomentumSection({ dataset }: { dataset: PulseDataset }) {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const section = useRef<HTMLElement>(null);
   const { trend, meta } = dataset;
   const peak = trend.reduce((top, point, i) => point.eventVolume > trend[top].eventVolume ? i : top, 0);
@@ -152,7 +158,7 @@ export function MomentumSection({ dataset }: { dataset: PulseDataset }) {
     return <section className="trend story-page" aria-labelledby="trend-heading" ref={section}>
       <div className="wrap">
         <div className="story-heading"><h2 id="trend-heading">{meta.trendTitle}<span>.</span></h2></div>
-        <p className="empty">当前周期暂无走势数据。</p>
+        <p className="empty">{isEn ? 'No momentum data for this period yet.' : '当前周期暂无走势数据。'}</p>
       </div>
     </section>;
   }
@@ -161,20 +167,21 @@ export function MomentumSection({ dataset }: { dataset: PulseDataset }) {
     <div className="wrap">
       <div className="story-heading">
         <h2 id="trend-heading">{meta.trendTitle}<span>.</span></h2>
-        <button className="playback" onClick={togglePlay} aria-pressed={playing}>
+        <button type="button" className="playback" onClick={togglePlay} aria-pressed={playing}>
           <i>
             <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
               <path d={playing ? 'M5 4h3v12H5zm7 0h3v12h-3z' : 'M5 3l12 7-12 7z'} />
             </svg>
           </i>
-          {playing ? '暂停回放' : mode === 'paused' ? '继续回放' : '时间回放'}
+          {playing ? (isEn ? 'Pause' : '暂停回放') : mode === 'paused' ? (isEn ? 'Resume' : '继续回放') : (isEn ? 'Playback' : '时间回放')}
         </button>
       </div>
       <div className="time-readout">
         <div className="stamp-control">
           <strong className="time-stamp">{point.time}</strong>
           <button className="pulse-switch" type="button" aria-pressed={quiet} onClick={() => setQuiet(value => !value)}
-            aria-label={quiet ? '继续脉搏动画' : '暂停脉搏动画'} title={quiet ? '继续脉搏动画' : '暂停脉搏动画'}>
+            aria-label={quiet ? (isEn ? 'Resume pulse trace' : '继续脉搏动画') : (isEn ? 'Pause pulse trace' : '暂停脉搏动画')}
+            title={quiet ? (isEn ? 'Resume pulse trace' : '继续脉搏动画') : (isEn ? 'Pause pulse trace' : '暂停脉搏动画')}>
             <svg viewBox="0 0 46 36" aria-hidden="true">
               <path className="beat-glyph" d="M1 18h9l4-6 6 20 6-29 6 22 4-7h9" stroke="currentColor" strokeWidth="2.7"
                 strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -182,15 +189,15 @@ export function MomentumSection({ dataset }: { dataset: PulseDataset }) {
             </svg>
           </button>
         </div>
-        <div className="time-project"><span>领涨项目</span><b><small>{owner}/</small>{project}</b></div>
-        <div className="time-heat"><span>累计热度</span><b>{format(point.heatScore)}</b></div>
-        <div className="time-volume"><span>区间事件量{peak === index && <em>峰值</em>}</span><b>{format(point.eventVolume)}</b></div>
+        <div className="time-project"><span>{isEn ? 'Top Repo' : '领涨项目'}</span><b><small>{owner}/</small>{project}</b></div>
+        <div className="time-heat"><span>{isEn ? 'Cumulative Heat' : '累计热度'}</span><b>{format(point.heatScore)}</b></div>
+        <div className="time-volume"><span>{isEn ? 'Interval Events' : '区间事件量'}{peak === safeIndex && <em>{isEn ? 'Peak' : '峰值'}</em>}</span><b>{format(point.eventVolume)}</b></div>
       </div>
-      <HistoryPlot paused={quiet} data={trend} index={index} seek={seek} playing={playing} />
-      <div className="milestones" role="group" aria-label="关键时刻">
+      <HistoryPlot paused={quiet} data={trend} index={safeIndex} seek={seek} playing={playing} isEn={isEn} />
+      <div className="milestones" role="group" aria-label={isEn ? 'Milestones' : '关键时刻'}>
         {trend.map((pt, i) => pt.milestoneTitle &&
-          <button key={pt.time} onClick={() => seek(i)} aria-pressed={index === i}
-            aria-label={describe(pt) + '。' + pt.milestoneTitle + '。' + pt.milestoneNote}>
+          <button type="button" key={pt.time} onClick={() => seek(i)} aria-pressed={safeIndex === i}
+            aria-label={`${describe(pt, isEn)}. ${pt.milestoneTitle}. ${pt.milestoneNote}`}>
             <b>{pt.milestoneTitle}</b><span>{pt.milestoneNote}</span>
           </button>)}
       </div>

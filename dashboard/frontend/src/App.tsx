@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { buildPulseDataset, type PeriodKey, type PulseDataset } from './data/pulseData';
 import { adaptApiDashboard, type ApiDashboardResponse } from './data/apiAdapter';
+import { detectInitialLocale, LocaleContext, persistLocale, type Locale } from './i18n';
 import { SceneTransitions } from './components/SceneTransitions';
 import { ClosingSection } from './components/ClosingSection';
 import { HeaderNav } from './components/HeaderNav';
@@ -9,21 +10,28 @@ import { LeaderboardSection } from './components/LeaderboardSection';
 import { EcosystemSection } from './components/EcosystemSection';
 import { MomentumSection } from './components/MomentumSection';
 
-function fallbackDataset(period: PeriodKey, filtered: boolean): PulseDataset {
+function fallbackDataset(period: PeriodKey, filtered: boolean, locale: Locale): PulseDataset {
+  const isEn = locale === 'en';
   return {
-    ...buildPulseDataset(period, filtered),
+    ...buildPulseDataset(period, filtered, locale),
     sourceMode: 'fallback',
-    languageMetricLabel: period === 'daily' ? 'Star 增量' : '综合热度',
+    languageMetricLabel: period === 'daily' ? (isEn ? 'Star Growth' : 'Star 增量') : (isEn ? 'Heat Score' : '综合热度'),
   };
 }
 
 export default function App() {
   const [period, setPeriod] = useState<PeriodKey>('daily');
   const [filtered, setFiltered] = useState(true);
+  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
   const [refreshTick, setRefreshTick] = useState(0);
-  const [dataset, setDataset] = useState<PulseDataset>(() => fallbackDataset('daily', true));
+  const [apiPayload, setApiPayload] = useState<ApiDashboardResponse | null>(null);
   const toggle = () => setFiltered(value => !value);
   const retry = useCallback(() => setRefreshTick(n => n + 1), []);
+  const toggleLocale = useCallback(() => setLocale(prev => (prev === 'zh' ? 'en' : 'zh')), []);
+
+  useEffect(() => {
+    persistLocale(locale);
+  }, [locale]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -40,12 +48,12 @@ export default function App() {
         }
         const payload = (await resp.json()) as ApiDashboardResponse;
         if (active) {
-          setDataset(adaptApiDashboard(payload, period, filtered));
+          setApiPayload(payload);
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
         if (active) {
-          setDataset(fallbackDataset(period, filtered));
+          setApiPayload(null);
         }
       }
     }
@@ -62,6 +70,16 @@ export default function App() {
     };
   }, [period, filtered, refreshTick]);
 
+  const dataset = useMemo<PulseDataset>(
+    () => (apiPayload ? adaptApiDashboard(apiPayload, period, filtered, locale) : fallbackDataset(period, filtered, locale)),
+    [apiPayload, period, filtered, locale],
+  );
+
+  const localeValue = useMemo(
+    () => ({ locale, setLocale, toggleLocale }),
+    [locale, toggleLocale],
+  );
+
   useLayoutEffect(() => {
     if (!location.hash || window.scrollY !== 0) return;
     const chapter = document.getElementById(location.hash.slice(1));
@@ -71,7 +89,7 @@ export default function App() {
   }, []);
 
   return (
-    <>
+    <LocaleContext.Provider value={localeValue}>
       <HeaderNav period={period} onPeriodChange={setPeriod} filtered={filtered} toggle={toggle} />
       <main>
         <HeroSection dataset={dataset} toggle={toggle} onRetry={retry} />
@@ -89,6 +107,6 @@ export default function App() {
       </main>
       <div id="ending"><div className="pin-space"><ClosingSection dataset={dataset} /></div></div>
       <SceneTransitions />
-    </>
+    </LocaleContext.Provider>
   );
 }

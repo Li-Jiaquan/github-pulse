@@ -36,6 +36,6 @@ def test_daily_cards_use_todays_partition_immediately_after_midnight(monkeypatch
     assert result["overview"]["total_events"] == 0
     assert result["overview"]["heat_delta_pct"] is None
     assert queries[0][1] == ("2026-12-10", "2026-12-09")
-    assert len(queries) == 6
+    assert len(queries) == 7
     assert all("WHERE stat_date = %s" in sql and params[0] == "2026-12-10"
                for sql, params in queries[1:])

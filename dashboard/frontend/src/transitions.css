@@ -1,0 +1,159 @@
+html.story-motion { scroll-behavior: auto; }
+/* Each chapter keeps a stable scroll anchor. Only the inner artwork moves. */
+.scene-ink {
+  position: fixed;
+  inset: var(--mast) 0 auto;
+  width: 100%;
+  height: var(--viewport);
+  pointer-events: none;
+  visibility: hidden;
+  z-index: 8;
+}
+.scene-ink[data-cut] { visibility: visible; }
+/* The next frame arrives one viewport before its bookmark. The previous one
+   stays pinned for that same distance. Sticky positioning runs with scrolling,
+   independent of the particle renderer's frame rate. */
+.story-motion :where(.journey, .ranking-story, .chapter, #ending) {
+  --overlap: 0px;
+  display: flow-root;
+  overflow-anchor: none;
+}
+/* Outside the active pair, controls keep their normal position for keyboard
+   focus and scrollIntoView. Changing the overlap never moves a bookmark. */
+.story-motion [data-onstage] { --overlap: var(--viewport); }
+.story-motion .pin-space {
+  display: flow-root;
+  margin-top: calc(-1 * var(--overlap));
+  pointer-events: none;
+}
+.story-motion .pin-space :is(.stage, .rank-stage, .story-page, .closing):not([inert]) {
+  pointer-events: auto;
+}
+.story-motion .journey .pin-space {
+  margin-top: 0;
+  height: calc(100% + var(--overlap));
+}
+.story-motion .ranking-story .pin-space {
+  height: calc(100% + 2 * var(--overlap));
+}
+.story-motion .chapter .pin-space { margin-bottom: calc(-1 * var(--overlap)); }
+/* A long page sticks at the top on entry, scrolls naturally while reading,
+   then its outer wrapper holds the bottom of the page through the exit. */
+.story-motion .exit-pin {
+  position: sticky;
+  top: calc(var(--mast) - var(--chapter-height, var(--viewport)));
+}
+.story-motion .exit-pin::after, .story-motion .chapter .pin-space::after,
+.story-motion #ending .pin-space::after {
+  content: '';
+  display: block;
+  height: var(--overlap);
+}
+.story-motion #ending .return-home { scroll-margin-bottom: calc(var(--viewport) * .72); }
+@media (max-width: 980px) {
+  .story-motion .rising-list :is(a,button), .story-motion .milestones button {
+    scroll-margin-top: calc(var(--viewport) * .72);
+  }
+}
+.story-motion .story-page {
+  position: sticky;
+  top: var(--mast);
+  min-height: var(--viewport);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: center;
+}
+.story-motion .closing { position: sticky; top: var(--mast); }
+.story-motion .ecosystem-page { background: var(--paper); }
+.story-motion .ecosystem { border-top: 0; }
+
+.story-motion .closing > .wrap {
+  min-height: var(--viewport);
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+.story-motion .epilogue { padding-top: 0; }
+.story-motion .epilogue canvas { height: min(calc(var(--viewport) - 112px), 54vw, 860px); }
+@media (max-width: 640px) {
+  .story-motion .epilogue { display: flex; flex-direction: column; justify-content: center; gap: 5svh; }
+  .story-motion .closing h2 { font-size: min(10vw, 54px); }
+  .story-motion .epilogue canvas { height: min(89vw, 54svh); }
+}
+
+/* The event stream contracts into the first print. The deck underneath is already in place. */
+.stage[data-depart=collect] {
+  z-index: 4;
+  background: var(--dark);
+  opacity: var(--detail-in);
+}
+.stage[data-depart=collect] .atlas { opacity: var(--shape); }
+.stage[data-depart=collect] .flow-content {
+  opacity: var(--words);
+  translate: calc((var(--words) - 1) * 4vw) 0;
+}
+.rank-stage[data-arrive] {
+  z-index: 2;
+  background: var(--paper);
+}
+
+/* The last card releases its dots as the layers fold away behind it. */
+.rank-stage[data-depart=unwind] { z-index: 4; }
+.ecosystem-page:is([data-arrive],[data-depart]) { z-index: 2; }
+.ecosystem-page:is([data-arrive],[data-depart]) .language-orbit { opacity: var(--shape); }
+.ecosystem-page:is([data-arrive],[data-depart]) :is(.language-key,.rising-list,.topics) {
+  opacity: var(--detail-in);
+}
+.story-page:is([data-arrive],[data-depart]) .story-heading {
+  opacity: var(--words);
+  translate: 0 calc((1 - var(--words)) * -32px);
+}
+
+/* The selected orbit opens into the dark plotting area, then the curve is inked. */
+.trend[data-arrive=weave] { z-index: 4; }
+.trend[data-depart=home] { z-index: 2; }
+.trend:is([data-arrive],[data-depart]) .time-readout { opacity: var(--words); }
+.trend:is([data-arrive],[data-depart]) .milestones {
+  opacity: var(--detail-in);
+  translate: 0 calc((1 - var(--detail-in)) * 30px);
+}
+.trend:is([data-arrive],[data-depart]) .history-plot { opacity: var(--shape); }
+.trend[data-arrive] .plot-line { clip-path: inset(-10px calc((1 - var(--shape)) * 100%) -10px 0); }
+
+/* A pulse on the chart crosses the horizon and returns to the atlas. */
+.closing[data-arrive=home] { z-index: 4; }
+.closing[data-arrive] .epilogue > div {
+  opacity: var(--words);
+  translate: calc((var(--words) - 1) * 5vw) 0;
+}
+.closing[data-arrive] .epilogue canvas { opacity: var(--shape); }
+.closing[data-arrive] .credits { opacity: var(--detail-in); }
+
+/* Only the edges of the covered cards contribute while the stack travels. */
+.rank-stage:is([data-arrive],[data-depart]) .card-pile { will-change: transform, opacity; }
+.rank-stage:is([data-arrive],[data-depart]) .under .card-front > :not(.card-stats),
+.rank-stage:is([data-arrive],[data-depart]) .under .card-stats > * { visibility: hidden; }
+.rank-stage:is([data-arrive],[data-depart]) .under .card-rotor { transition: none; will-change: auto; }
+.closing-orbit { position: relative; min-width: 0; }
+.closing-orbit canvas { touch-action: pan-y pinch-zoom; cursor: grab; }
+.closing-orbit canvas:active { cursor: grabbing; }
+.closing-spin {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 7%;
+  right: 5%;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #bfc2ba;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.closing-spin:hover { background: white; color: var(--accent-text); }
+.closing-spin svg { width: 13px; fill: currentColor; }
+.closing[data-arrive] .closing-spin { opacity: var(--detail-in); }
+@media (max-width: 640px) {
+  .closing-spin { bottom: 0; right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .closing-spin, .rank-controller .pause-print, .pulse-switch { display: none; }
+}

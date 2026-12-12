@@ -9,8 +9,9 @@ from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, Query, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+import pymysql
 
 from github_dashboard.config import Settings
 from github_dashboard.db import DashboardRepository
@@ -85,13 +86,21 @@ def get_dashboard(
         data["meta"]["timezone"] = settings.timezone
         return data
 
-    if period == "daily":
-        data = repo.get_daily_dashboard(bf)
-    else:
-        data = repo.get_period_dashboard(PERIOD_MAP[period], bf)
+    try:
+        if period == "daily":
+            data = repo.get_daily_dashboard(bf)
+        else:
+            data = repo.get_period_dashboard(PERIOD_MAP[period], bf)
 
-    data["meta"]["timezone"] = settings.timezone
-    pipeline = repo.get_pipeline_metrics()
+        data["meta"]["timezone"] = settings.timezone
+        pipeline = repo.get_pipeline_metrics()
+    except pymysql.MySQLError:
+        logger.warning("MySQL unavailable while serving /api/dashboard", exc_info=True)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Database unavailable", "mysql_ok": False},
+        )
+
     flink = fetch_flink_status(settings.flink_rest_url)
     data["pipeline"] = {
         **pipeline,

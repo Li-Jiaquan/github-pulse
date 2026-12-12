@@ -34,9 +34,11 @@ config/spark-job.properties
 
 # Frontend build dependencies
 node_modules/
+**/node_modules/
 
 # Design scratch / IDE
-ui-design/.stitch/
+.stitch/
+dashboard/frontend/dist/
 .idea/
 .vscode/
 *.iml

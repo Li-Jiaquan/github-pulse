@@ -122,9 +122,9 @@ GitHub `/events` 是公开事件采样源。采集默认最多读取 3 页并遵
 
 ---
 
-## 5. 大屏静态样式
+## 5. 大屏前端构建
 
-服务直接读取随代码交付的 `dashboard/static/dashboard.css`。修改样式后在 `dashboard` 目录执行 `npm ci` 和 `npm run build:css`，并提交生成的 CSS。
+大屏前端（React 18 + Vite + ECharts）源码位于 `dashboard/frontend/`，构建产物单文件交付至 `dashboard/static/index.html`。修改前端后在 `dashboard/frontend` 目录执行 `npm ci && npm run build`，并提交更新后的 `dashboard/static/index.html`。
 
 ## 6. 开源协议
 

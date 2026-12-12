@@ -35,18 +35,23 @@ def build_demo_dashboard(period: str, bot_filtered: bool, flink_ui_url: str, hdf
     ranking = [
         {
             "rank_no": idx,
+            "alt_rank_no": max(1, min(len(base_repos), idx + (1 if idx in (2, 4, 6) else -1 if idx in (3, 5, 7) else 0))),
             "repo_id": 1000 + idx,
             "repo_name": name,
             "repo_owner": name.split("/")[0],
             "repo_short_name": name.split("/")[1],
             "repo_url": f"https://github.com/{name}",
             "language": lang,
+            "description": f"{lang} 开源热门项目 · 实时事件流高活跃仓库",
             "total_heat_score": round(score * scale * bot_mult, 1),
             "total_events": int((star + fork + pr_push) * scale * bot_mult),
             "star_events": int(star * scale),
             "fork_events": int(fork * scale),
             "pr_events": int(pr_push * 0.4 * scale),
+            "issue_events": int(pr_push * 0.15 * scale),
             "push_events": int(pr_push * 0.6 * scale),
+            "release_events": max(1, int(scale)),
+            "total_commits": int(pr_push * 1.8 * scale),
         }
         for idx, (name, lang, score, star, fork, pr_push) in enumerate(base_repos, start=1)
     ]
@@ -110,14 +115,14 @@ def build_demo_dashboard(period: str, bot_filtered: bool, flink_ui_url: str, hdf
             {"rank_no": 5, "repo_name": "pathwaycom/pathway", "repo_url": "https://github.com/pathwaycom/pathway", "language": "Python", "fork_to_star_ratio": 0.09, "stars_per_day": 284},
         ],
         "topics": [
-            {"rank_no": 1, "topic": "ai-agent", "repo_count": 148},
-            {"rank_no": 2, "topic": "llm", "repo_count": 132},
-            {"rank_no": 3, "topic": "mcp", "repo_count": 94},
-            {"rank_no": 4, "topic": "rust", "repo_count": 87},
-            {"rank_no": 5, "topic": "flink", "repo_count": 63},
-            {"rank_no": 6, "topic": "kafka", "repo_count": 58},
-            {"rank_no": 7, "topic": "rag", "repo_count": 51},
-            {"rank_no": 8, "topic": "typescript", "repo_count": 49},
+            {"rank_no": 1, "topic": "ai-agent", "repo_count": 148, "languages": ["Python", "TypeScript"]},
+            {"rank_no": 2, "topic": "llm", "repo_count": 132, "languages": ["Python", "C++", "Go"]},
+            {"rank_no": 3, "topic": "mcp", "repo_count": 94, "languages": ["TypeScript", "Python"]},
+            {"rank_no": 4, "topic": "rust", "repo_count": 87, "languages": ["Rust"]},
+            {"rank_no": 5, "topic": "flink", "repo_count": 63, "languages": ["Java", "Python"]},
+            {"rank_no": 6, "topic": "kafka", "repo_count": 58, "languages": ["Java", "Go"]},
+            {"rank_no": 7, "topic": "rag", "repo_count": 51, "languages": ["Python"]},
+            {"rank_no": 8, "topic": "typescript", "repo_count": 49, "languages": ["TypeScript"]},
         ],
         "pipeline": {
             "current_partition": "dt=2026-12-07 / hr=23 (DEMO)",

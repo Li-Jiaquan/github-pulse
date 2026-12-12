@@ -93,6 +93,18 @@ class DashboardRepository:
 
             cur.execute(
                 """
+                SELECT repo_name, rank_no
+                FROM ads_github_daily_ranking
+                WHERE stat_date = %s AND bot_filtered = %s
+                ORDER BY rank_no ASC
+                LIMIT 50
+                """,
+                (stat_date, 1 - bf_int),
+            )
+            alt_rank_map = {str(r["repo_name"]): int(r["rank_no"]) for r in cur.fetchall()}
+
+            cur.execute(
+                """
                 SELECT rank_no, repo_id, repo_name, repo_owner, repo_short_name, repo_url,
                        language, total_heat_score, total_events, star_events, fork_events,
                        pr_events, issue_events, push_events, release_events, total_commits,
@@ -104,7 +116,10 @@ class DashboardRepository:
                 """,
                 (stat_date, bf_int),
             )
-            ranking = [dict(r) for r in cur.fetchall()]
+            ranking = [
+                {**dict(r), "alt_rank_no": alt_rank_map.get(str(r["repo_name"]))}
+                for r in cur.fetchall()
+            ]
 
             cur.execute(
                 """
@@ -133,6 +148,7 @@ class DashboardRepository:
                     "rank_no": r["rank_no"],
                     "language": r["language"],
                     "repo_count": r["repo_count"],
+                    "total_stars": r["total_stars"],
                     "primary_metric": r["total_stars"],
                     "metric_label": "★",
                     "secondary_metric": r["repo_count"],
@@ -152,6 +168,10 @@ class DashboardRepository:
                 (stat_date,),
             )
             rising_repos = [dict(r) for r in cur.fetchall()]
+            desc_map = {str(r["repo_name"]): str(r.get("description") or "") for r in rising_repos}
+            for item in ranking:
+                if not item.get("description"):
+                    item["description"] = desc_map.get(str(item["repo_name"]), "")
 
             cur.execute(
                 """
@@ -163,7 +183,7 @@ class DashboardRepository:
                 """,
                 (stat_date,),
             )
-            topics = [dict(r) for r in cur.fetchall()]
+            topics = [{**dict(r), "languages": []} for r in cur.fetchall()]
 
         heat_delta_pct = None
         active_repo_delta_pct = None
@@ -230,11 +250,13 @@ class DashboardRepository:
                 FROM ads_github_period_overview
                 WHERE period_type = %s
                 ORDER BY period_key DESC
-                LIMIT 1
+                LIMIT 2
                 """,
                 (period_type,),
             )
-            overview_row = dict(cur.fetchone() or {})
+            overview_rows = [dict(r) for r in cur.fetchall()]
+            overview_row = overview_rows[0] if overview_rows else {}
+            prev_overview = overview_rows[1] if len(overview_rows) > 1 else None
             period_key = overview_row.get("period_key")
 
             ranking: list[dict[str, Any]] = []
@@ -246,8 +268,20 @@ class DashboardRepository:
             if period_key:
                 cur.execute(
                     """
+                    SELECT repo_name, rank_no
+                    FROM ads_github_period_ranking
+                    WHERE period_type = %s AND period_key = %s AND bot_filtered = %s
+                    ORDER BY rank_no ASC
+                    LIMIT 50
+                    """,
+                    (period_type, period_key, 1 - bf_int),
+                )
+                alt_rank_map = {str(r["repo_name"]): int(r["rank_no"]) for r in cur.fetchall()}
+
+                cur.execute(
+                    """
                     SELECT rank_no, repo_id, repo_name, repo_owner, repo_short_name, repo_url,
-                           language, description, latest_stars, latest_forks,
+                           language, description, topics_csv, latest_stars, latest_forks,
                            total_heat_score, total_events, star_events, fork_events,
                            pr_events, issue_events, push_events, release_events, total_commits,
                            unique_actors, active_days, computed_at AS updated_at
@@ -258,7 +292,19 @@ class DashboardRepository:
                     """,
                     (period_type, period_key, bf_int),
                 )
-                ranking = [dict(r) for r in cur.fetchall()]
+                ranking = [
+                    {**dict(r), "alt_rank_no": alt_rank_map.get(str(r["repo_name"]))}
+                    for r in cur.fetchall()
+                ]
+                topic_langs: dict[str, set[str]] = {}
+                for row in ranking:
+                    lang = str(row.get("language") or "").strip()
+                    if not lang or lang == "Unknown":
+                        continue
+                    for tag in str(row.get("topics_csv") or "").split(","):
+                        t = tag.strip().lower()
+                        if t:
+                            topic_langs.setdefault(t, set()).add(lang)
 
                 cur.execute(
                     """
@@ -318,7 +364,25 @@ class DashboardRepository:
                     """,
                     (period_type, period_key),
                 )
-                topics = [dict(r) for r in cur.fetchall()]
+                topics = [
+                    {
+                        **dict(r),
+                        "languages": sorted(topic_langs.get(str(r["topic"]).strip().lower(), set())),
+                    }
+                    for r in cur.fetchall()
+                ]
+
+        heat_delta_pct = None
+        active_repo_delta_pct = None
+        if overview_row and prev_overview:
+            prev_heat = float(prev_overview.get("total_heat_score") or 0)
+            curr_heat = float(overview_row.get("total_heat_score") or 0)
+            if prev_heat > 0:
+                heat_delta_pct = round((curr_heat - prev_heat) * 100.0 / prev_heat, 1)
+            prev_repos = float(prev_overview.get("active_repo_count") or 0)
+            curr_repos = float(overview_row.get("active_repo_count") or 0)
+            if prev_repos > 0:
+                active_repo_delta_pct = round((curr_repos - prev_repos) * 100.0 / prev_repos, 1)
 
         return {
             "meta": {
@@ -343,8 +407,8 @@ class DashboardRepository:
                 "total_heat_score": float(overview_row.get("total_heat_score") or 0.0),
                 "active_repo_count": int(overview_row.get("active_repo_count") or 0),
                 "avg_ingest_latency_ms": float(overview_row.get("avg_ingest_latency_ms") or 0.0),
-                "heat_delta_pct": None,
-                "active_repo_delta_pct": None,
+                "heat_delta_pct": heat_delta_pct,
+                "active_repo_delta_pct": active_repo_delta_pct,
             },
             "ranking": ranking,
             "trend": trend,

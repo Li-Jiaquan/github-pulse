@@ -103,4 +103,26 @@ def test_demo_mode(monkeypatch) -> None:
     body = d.json()
     assert body["meta"]["demo_mode"] is True
     assert len(body["ranking"]) == 10
+    assert "alt_rank_no" in body["ranking"][0]
+    assert isinstance(body["topics"][0].get("languages"), list)
     assert body["pipeline"]["flink"]["status"] == "HEALTHY"
+
+
+def test_dashboard_returns_503_when_mysql_unavailable(monkeypatch) -> None:
+    import pymysql
+
+    monkeypatch.setattr(app_module.settings, "demo_mode", False)
+
+    def _boom(_bf: bool):
+        raise pymysql.err.OperationalError(2003, "Can't connect to MySQL")
+
+    monkeypatch.setattr(app_module.repo, "get_daily_dashboard", _boom)
+    resp = TestClient(app_module.app).get("/api/dashboard?period=daily&bot_filtered=1")
+    assert resp.status_code == 503
+    assert resp.json()["mysql_ok"] is False
+
+
+def test_index_serves_v4_dashboard() -> None:
+    resp = TestClient(app_module.app).get("/")
+    assert resp.status_code == 200
+    assert "GitHub Pulse" in resp.text
